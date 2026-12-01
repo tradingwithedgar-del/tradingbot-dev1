@@ -256,6 +256,39 @@ def cmd_autopsy(args) -> None:
     print(autopsy(Journal(args.db or s.db_path, mode=s.mode), s, days=args.days))
 
 
+def cmd_gate(args) -> None:
+    """Why no real trades: halt state, and each strategy's progress through the evidence gate."""
+    import random
+
+    from .journal import Journal
+    from .learning import CANDIDATE, Learner
+
+    s = Settings()
+    j = Journal(args.db or s.db_path, mode=s.mode)
+    print(f"mode={s.mode} halted={j.get(f'halted:{s.mode}') or 'no'} stop_file={s.stop_file.exists()} "
+          f"proven_only={s.proven_only} need={s.learning.proven_min_trades} results")
+    curve = j.equity_curve(s.mode)
+    if curve:
+        c = curve[-1]
+        print(f"equity {c['equity']:.0f} peak {c['peak']:.0f} drawdown {c['drawdown']:.1%} (halt at {s.risk.max_drawdown_halt:.0%})")
+    l = Learner(j, s.learning, s.risk, live=s.is_live, rng=random.Random(0))
+    rows = []
+    for key, st in l.stats.items():
+        if "|" in key or CANDIDATE in key:
+            continue
+        p = st.p_quantile(s.learning, -0.5)
+        er = st.expected_r(p, l.rr_for(key))
+        verdict = ("REAL ok" if st.count >= s.learning.proven_min_trades and er > s.learning.min_expected_r else
+                   "needs results" if st.count < s.learning.proven_min_trades else "edge not positive")
+        rows.append((er, f"  {key[:26]:<26} results={st.count:<4} win(cautious)={p:.0%} expectedR={er:+.2f}  {verdict}"))
+    print("\nStrategies (best first):")
+    for _, line in sorted(rows, reverse=True):
+        print(line)
+    open_ = j.open_trades(shadow=False)
+    print(f"\nreal trades open: {len(open_)}; last real trade: "
+          f"{(j.trades('mode = ? AND shadow = 0', (s.mode,), order='id DESC', limit=1) or [{'opened_at': 'never'}])[0]['opened_at']}")
+
+
 def cmd_desk(args) -> None:
     from .desk import scorecard, scorecard_text
     from .journal import Journal
@@ -452,6 +485,9 @@ def main() -> None:
     ap.add_argument("--days", type=int, default=45)
     ap.add_argument("--db", default=None)
     ap.set_defaults(fn=cmd_autopsy)
+    gt = sub.add_parser("gate", help="why there are no real trades: halt state and each strategy's evidence")
+    gt.add_argument("--db", default=None)
+    gt.set_defaults(fn=cmd_gate)
     dk = sub.add_parser("desk", help="the trading desk: research brief, recent debates, report cards, Strategy Lab")
     dk.add_argument("--db", default=None)
     dk.set_defaults(fn=cmd_desk)
