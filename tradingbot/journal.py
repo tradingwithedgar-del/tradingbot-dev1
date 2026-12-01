@@ -95,6 +95,14 @@ class Journal:
             rows = self.conn.execute(sql, params).fetchall()
         return [self._row(r) for r in rows]
 
+    def r_series(self, strategy: str) -> list[float]:
+        """Every closed result (real and virtual) of one strategy, oldest first - for long-run evidence."""
+        with self._lock:
+            rows = self.conn.execute(
+                "SELECT r_multiple FROM trades WHERE strategy = ? AND mode = ? AND status = 'closed' "
+                "AND r_multiple IS NOT NULL ORDER BY closed_at", (strategy, self.mode)).fetchall()
+        return [float(r[0]) for r in rows]
+
     def trade(self, trade_id: int) -> dict | None:
         rows = self.trades("id = ?", (trade_id,))
         return rows[0] if rows else None

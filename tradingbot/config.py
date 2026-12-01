@@ -93,7 +93,7 @@ class LearningConfig:
     prior_wins: float = 1.0             # weak Beta prior centred near breakeven for 3R (25%)
     prior_losses: float = 3.0
     proven_only: bool = field(default_factory=lambda: os.getenv("PROVEN_ONLY", "1") not in {"0", "false", "no", "NO"})
-    proven_min_trades: int = field(default_factory=lambda: _env_int("PROVEN_MIN_TRADES", 10))
+    proven_min_trades: int = field(default_factory=lambda: _env_int("PROVEN_MIN_TRADES", 100))
     min_expected_r: float = 0.0         # only take signals with positive expected R
     filter_min_samples: int = 12        # evidence needed before a condition is blocked
     filter_max_expectancy: float = -0.25  # block a (strategy, condition) when expectancy is below this

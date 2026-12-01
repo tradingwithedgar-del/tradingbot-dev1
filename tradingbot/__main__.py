@@ -278,9 +278,9 @@ def cmd_gate(args) -> None:
             continue
         p = st.p_quantile(s.learning, -0.5)
         er = st.expected_r(p, l.rr_for(key))
-        verdict = ("REAL ok" if st.count >= s.learning.proven_min_trades and er > s.learning.min_expected_r else
-                   "needs results" if st.count < s.learning.proven_min_trades else "edge not positive")
-        rows.append((er, f"  {key[:26]:<26} results={st.count:<4} win(cautious)={p:.0%} expectedR={er:+.2f}  {verdict}"))
+        pr = l.proof(key)
+        verdict = ("REAL ok" if pr["ok"] and er > s.learning.min_expected_r else (pr["why"] or "recent estimate not positive"))
+        rows.append((pr["mean"], f"  {key[:22]:<22} n={pr['n']:<5} avgR(all time)={pr['mean']:+.2f} recent third={pr['recent']:+.2f}  {verdict}"))
     print("\nStrategies (best first):")
     for _, line in sorted(rows, reverse=True):
         print(line)

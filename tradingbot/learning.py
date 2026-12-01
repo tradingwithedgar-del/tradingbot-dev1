@@ -97,6 +97,7 @@ class Learner:
         self.j = journal
         self.cfg = cfg
         self.rr = risk_cfg.reward_multiple
+        self._proof_cache: dict[str, tuple] = {}
         self.shadow_weight = risk_cfg.shadow_weight
         self.live = live
         self.rng = rng or random.Random()
@@ -187,6 +188,35 @@ class Learner:
         self._prot_cache[strategy] = (_t.time(), scale)
         return scale
 
+    # --- evidence of a real edge (proven-only mode) ----------------------------------------------
+    def proof(self, strategy: str) -> dict:
+        """Long-run, undecayed record of a strategy's own results (real + virtual, net of the spread paid):
+        enough results, a positive average R that holds up under a one-half standard-error haircut, and a
+        positive most recent third (so an old streak can't carry it)."""
+        import time as _t
+        name = strategy.split(CANDIDATE)[0]
+        hit = self._proof_cache.get(name)
+        if hit and _t.time() - hit[0] < 600:
+            return hit[1]
+        rs = self.j.r_series(name)
+        n = len(rs)
+        mean = sum(rs) / n if n else 0.0
+        sd = math.sqrt(sum((x - mean) ** 2 for x in rs) / (n - 1)) if n > 1 else 0.0
+        se = sd / math.sqrt(n) if n else 0.0
+        third = rs[-max(1, n // 3):]
+        recent = sum(third) / len(third) if third else 0.0
+        need = self.cfg.proven_min_trades
+        why = ""
+        if n < need:
+            why = f"only {n}/{need} results"
+        elif mean - 0.5 * se <= 0.0:
+            why = f"average {mean:+.2f}R over {n} results is not clearly positive"
+        elif recent <= 0.0:
+            why = f"recent third is {recent:+.2f}R"
+        out = {"n": n, "mean": mean, "se": se, "recent": recent, "ok": not why, "why": why}
+        self._proof_cache[name] = (_t.time(), out)
+        return out
+
     # --- decisions -------------------------------------------------------------------
     def decide(self, strategy: Strategy, features: dict, symbol: str, live_approved: list[str],
                rr: float | None = None) -> Decision:
@@ -216,8 +246,10 @@ class Learner:
             key = regime_key
         st = self.stat(key)
         if self.live or self.cfg.proven_only:
-            if not self.live and st.count < self.cfg.proven_min_trades:
-                return Decision("shadow", 0, 0, key, [f"not proven yet: {st.count}/{self.cfg.proven_min_trades} results (virtual only)"])
+            if not self.live:
+                pr = self.proof(s)
+                if not pr["ok"]:
+                    return Decision("shadow", 0, 0, key, [f"not proven: {pr['why']} (virtual only)"])
             p = st.p_quantile(self.cfg, -0.5)   # cautious with real money
             reasons.append("conservative win-rate estimate" + (" (proven-only mode)" if not self.live else ""))
         else:
