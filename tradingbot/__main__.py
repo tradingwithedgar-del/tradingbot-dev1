@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import argparse
 import logging
+import re
 import time
 
 from .config import Settings
@@ -289,6 +290,59 @@ def cmd_gate(args) -> None:
           f"{(j.trades('mode = ? AND shadow = 0', (s.mode,), order='id DESC', limit=1) or [{'opened_at': 'never'}])[0]['opened_at']}")
 
 
+def cmd_signal(args) -> None:
+    """Paste a trade someone posted. Several trades: separate them with a blank line, or use --file."""
+    import sys
+
+    from . import copytrade
+    from .journal import Journal
+
+    s = Settings()
+    j = Journal(args.db or s.db_path, mode=s.mode)
+    text = open(args.file).read() if args.file else (" ".join(args.text) if args.text else sys.stdin.read())
+    blocks = [b for b in re.split(r"\n\s*\n", text) if b.strip()]
+    for b in blocks:
+        try:
+            sig = copytrade.add(j, b, args.source, args.symbol)
+            print(f"queued {sig['strategy']} {sig['symbol']} {sig['side']} entry={sig['entry'] or 'market'} "
+                  f"sl={sig['stop']} tp={sig['target'] or 'agent default'}  (virtual until {sig['strategy']} is proven)")
+        except ValueError as e:
+            print(f"skipped: {e}")
+
+
+def cmd_signals(args) -> None:
+    """Every source you've pasted trades from, and whether its record has earned real money."""
+    import random
+    from collections import defaultdict
+
+    from . import copytrade
+    from .journal import Journal
+    from .learning import Learner
+
+    s = Settings()
+    j = Journal(args.db or s.db_path, mode=s.mode)
+    items = copytrade.everything(j)
+    if not items:
+        print("No trades pasted yet. Example:\n  t0m1e signal \"XAUUSD BUY 2650 SL 2640 TP 2680\" --source goldguy")
+        return
+    l = Learner(j, s.learning, s.risk, live=s.is_live, rng=random.Random(0))
+    by = defaultdict(list)
+    for i in items:
+        by[i["strategy"]].append(i)
+    print(f"Sources (real money needs {s.learning.copy_min_trades} results, positive average and recent third):")
+    for name, rows in sorted(by.items()):
+        pr = l.proof(name)
+        state = "REAL ok" if pr["ok"] else pr["why"]
+        used = sum(r["status"] == "used" for r in rows)
+        dropped = sum(r["status"] == "dropped" for r in rows)
+        print(f"  {name[5:]:<20} pasted={len(rows):<4} taken={used:<4} dropped={dropped:<4} "
+              f"results={pr['n']:<4} avgR={pr['mean']:+.2f}  {state}")
+    print("\nLatest:")
+    for i in items[-args.last:]:
+        print(f"  {i['received_at'][:16]} {i['strategy'][5:]:<14} {i['symbol']:<8} {i['side']:<4} {i['status']:<8} "
+              f"{i.get('outcome', '')[:70]}")
+
+
 def cmd_desk(args) -> None:
     from .desk import scorecard, scorecard_text
     from .journal import Journal
@@ -485,6 +539,17 @@ def main() -> None:
     ap.add_argument("--days", type=int, default=45)
     ap.add_argument("--db", default=None)
     ap.set_defaults(fn=cmd_autopsy)
+    sg = sub.add_parser("signal", help="paste a trade another trader posted; it's judged and tracked per source")
+    sg.add_argument("text", nargs="*", help='e.g. "XAUUSD BUY 2650 SL 2640 TP 2680" (or pipe/paste it in)')
+    sg.add_argument("--source", required=True, help="who posted it, e.g. goldguy or a channel name")
+    sg.add_argument("--symbol", default=None, help="the market, if the post doesn't name it clearly (e.g. NVDA)")
+    sg.add_argument("--file", default=None, help="a text file with several posts separated by blank lines")
+    sg.add_argument("--db", default=None)
+    sg.set_defaults(fn=cmd_signal)
+    sl = sub.add_parser("signals", help="every source you've copied from and its record")
+    sl.add_argument("--last", type=int, default=15)
+    sl.add_argument("--db", default=None)
+    sl.set_defaults(fn=cmd_signals)
     gt = sub.add_parser("gate", help="why there are no real trades: halt state and each strategy's evidence")
     gt.add_argument("--db", default=None)
     gt.set_defaults(fn=cmd_gate)

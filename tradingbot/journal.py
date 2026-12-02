@@ -152,6 +152,11 @@ class Journal:
                               (key, json.dumps(value, default=str)))
             self.conn.commit()
 
+    def values_with_prefix(self, prefix: str) -> list[Any]:
+        with self._lock:
+            rows = self.conn.execute("SELECT value FROM kv WHERE key LIKE ?", (prefix.replace("%", "") + "%",)).fetchall()
+        return [json.loads(r[0]) for r in rows]
+
     def equity_curve(self, mode: str | None = None) -> list[dict]:
         with self._lock:
             rows = self.conn.execute("SELECT * FROM equity WHERE mode = ? ORDER BY ts", (mode or self.mode,)).fetchall()

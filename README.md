@@ -303,3 +303,16 @@ tradingbot/
   dashboard/     FastAPI + Plotly dashboard
 tests/
 ```
+
+## Copying trades other traders post
+
+Paste a trade from a forum, Telegram, Discord or Myfxbook post:
+
+    t0m1e signal "XAUUSD BUY 2650 SL 2640 TP 2680" --source goldguy
+    t0m1e signal --source goldguy --file posts.txt      # several posts, separated by blank lines
+    t0m1e signals                                        # every source's record
+
+It understands the usual formats (GOLD/NAS100/BTC aliases, `@`, `SL:`, `TP1:`, `$NVDA`). Each source becomes its
+own strategy (`copy_goldguy`): the posted trade goes through the agent's normal checks and is traded virtually
+until that source has 30 results with a positive average and a positive recent third. A post that is more than
+4 hours old, or that price has already moved away from, is dropped rather than chased.

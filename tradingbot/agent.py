@@ -92,6 +92,8 @@ class Agent:
             out += [c for c in (self.learner.challenger_for(st) for st in self.core) if c is not None]
         if self.s.experiments_allowed:
             out += self.learner.experimental_strategies()
+        from . import copytrade
+        out += copytrade.strategies(self.j)     # trades you pasted in from other traders
         return out
 
     def _strategy(self, name: str) -> Strategy | None:

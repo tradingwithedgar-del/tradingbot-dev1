@@ -205,7 +205,7 @@ class Learner:
         se = sd / math.sqrt(n) if n else 0.0
         third = rs[-max(1, n // 3):]
         recent = sum(third) / len(third) if third else 0.0
-        need = self.cfg.proven_min_trades
+        need = self.cfg.copy_min_trades if name.startswith("copy_") else self.cfg.proven_min_trades
         why = ""
         if n < need:
             why = f"only {n}/{need} results"
