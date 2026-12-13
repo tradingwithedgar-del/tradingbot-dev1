@@ -1,0 +1,350 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TIIM Trading Desk</title>
+<style>
+:root {
+  color-scheme: light;
+  --page: #f9f9f7; --surface: #fcfcfb; --ink: #0b0b0b; --ink-2: #52514e; --muted: #898781;
+  --grid: #e1e0d9; --axis: #c3c2b7; --ring: rgba(11,11,11,0.10); --floor: #f1f0ec; --wood: #e9e4d8;
+  --s1: #2a78d6; --s2: #eb6834; --s3: #1baf7a; --s4: #eda100; --s5: #e87ba4; --s6: #008300; --s7: #4a3aa7; --s8: #e34948;
+  --good: #0ca30c; --warning: #fab219; --critical: #d03b3b; --good-text: #006300; --bad-text: #b52a2a;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --page: #0d0d0d; --surface: #1a1a19; --ink: #ffffff; --ink-2: #c3c2b7; --muted: #898781;
+    --grid: #2c2c2a; --axis: #383835; --ring: rgba(255,255,255,0.10); --floor: #141413; --wood: #24231f;
+    --s1: #3987e5; --s2: #d95926; --s3: #199e70; --s4: #c98500; --s5: #d55181; --s6: #2a9d2a; --s7: #9085e9; --s8: #e66767;
+    --good-text: #3cc23c; --bad-text: #ef7d7d;
+  }
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --page: #0d0d0d; --surface: #1a1a19; --ink: #ffffff; --ink-2: #c3c2b7; --muted: #898781;
+  --grid: #2c2c2a; --axis: #383835; --ring: rgba(255,255,255,0.10); --floor: #141413; --wood: #24231f;
+  --s1: #3987e5; --s2: #d95926; --s3: #199e70; --s4: #c98500; --s5: #d55181; --s6: #2a9d2a; --s7: #9085e9; --s8: #e66767;
+  --good-text: #3cc23c; --bad-text: #ef7d7d;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--page); color: var(--ink); font: 14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; }
+header { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between; padding: 16px 24px; }
+h1 { font-size: 18px; margin: 0; }
+h2 { font-size: 15px; margin: 0 0 4px; }
+.sub { color: var(--ink-2); font-size: 13px; margin: 0; }
+a { color: inherit; }
+main { padding: 0 24px 40px; display: grid; gap: 16px; grid-template-columns: repeat(12, 1fr); }
+.card { background: var(--surface); border: 1px solid var(--ring); border-radius: 10px; padding: 16px; grid-column: span 12; min-width: 0; }
+.half { grid-column: span 6; }
+@media (max-width: 1000px) { .half { grid-column: span 12; } main, header { padding-left: 14px; padding-right: 14px; } }
+.controls { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+select, button, input { font: inherit; padding: 6px 10px; border-radius: 6px; border: 1px solid var(--axis); background: var(--surface); color: var(--ink); }
+button { cursor: pointer; }
+button:focus-visible, .desk:focus-visible, select:focus-visible, input:focus-visible { outline: 2px solid var(--s1); outline-offset: 2px; }
+.head-row { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; flex-wrap: wrap; margin-bottom: 12px; }
+
+/* ---- the office simulation ---- */
+.sim-bar { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 6px; }
+.sim-clock { display: flex; align-items: baseline; gap: 10px; }
+.sim-time { font-size: 26px; font-weight: 700; font-variant-numeric: tabular-nums; letter-spacing: -.01em; }
+.sim-mode { font-size: 12px; font-weight: 600; color: var(--ink-2); border: 1px solid var(--ring); border-radius: 999px; padding: 2px 9px; }
+.sim-mode.live { color: #fff; background: var(--critical); border-color: var(--critical); }
+.sim-speeds { display: inline-flex; gap: 0; }
+.sim-speeds button { border-radius: 0; margin-left: -1px; }
+.sim-speeds button:first-child { border-radius: 6px 0 0 6px; } .sim-speeds button:last-child { border-radius: 0 6px 6px 0; }
+.sim button.on { background: var(--ink); color: var(--page); border-color: var(--ink); }
+.sim-names[aria-pressed="false"] { opacity: .6; }
+.sim-scrub { position: relative; margin-bottom: 10px; }
+.sim-ticks { position: absolute; left: 8px; right: 8px; top: 0; height: 8px; pointer-events: none; }
+.sim-ticks i { position: absolute; width: 2px; height: 8px; opacity: .7; border-radius: 1px; }
+.sim-range { width: 100%; margin: 10px 0 0; padding: 0; accent-color: var(--ink); }
+.sim-main { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 14px; }
+@media (max-width: 1000px) { .sim-main { grid-template-columns: 1fr; } }
+.sim-stage { background: radial-gradient(ellipse at 50% 40%, color-mix(in srgb, var(--surface) 70%, #c9d6e8), var(--page)); border-radius: 10px; border: 1px solid var(--ring); overflow: hidden; touch-action: none; }
+.sim-stage canvas { display: block; width: 100%; height: clamp(320px, 56vw, 660px); }
+.sim-side { display: flex; flex-direction: column; min-height: 0; max-height: clamp(320px, 56vw, 660px); }
+@media (max-width: 1000px) { .sim-side { max-height: 380px; } }
+.sim-side h3 { font-size: 13px; margin: 12px 0 6px; }
+.sim-who { border: 1px solid var(--ring); border-radius: 10px; padding: 10px 12px; font-size: 13px; }
+.sim-who .sim-hint { margin: 0; color: var(--ink-2); }
+.sim-who-head { display: flex; gap: 10px; align-items: center; }
+.sim-who-head .dot { width: 14px; height: 14px; border-radius: 50%; background: var(--seat); flex: none; }
+.sim-who .role { color: var(--ink-2); font-size: 12px; }
+.sim-doing { margin-top: 8px; font-weight: 600; }
+.sim-count { color: var(--ink-2); font-size: 12px; margin-top: 2px; }
+.sim-who ul { list-style: none; padding: 0; margin: 6px 0 0; font-size: 12px; }
+.sim-who li { padding: 3px 0; border-top: 1px solid var(--grid); }
+.sim-who li span { color: var(--muted); font-variant-numeric: tabular-nums; margin-right: 4px; }
+.sim-chatter { list-style: none; margin: 0; padding: 0; overflow-y: auto; flex: 1; min-height: 120px; font-size: 12.5px; }
+.sim-chatter li { padding: 6px 2px 6px 10px; border-bottom: 1px solid var(--grid); border-left: 3px solid var(--seat); animation: drop .25s ease-out; }
+.sim-chatter li b { color: var(--ink); }
+.sim-chatter li .t { color: var(--muted); font-variant-numeric: tabular-nums; margin-right: 6px; font-size: 11px; }
+.sim-chatter li.tone-bad .m { color: var(--bad-text); } .sim-chatter li.tone-good .m { color: var(--good-text); }
+@keyframes drop { from { opacity: 0; transform: translateY(-4px); } }
+@media (prefers-reduced-motion: reduce) { .sim-chatter li { animation: none; } }
+
+/* ---- timeline ---- */
+.timeline { width: 100%; overflow-x: auto; }
+.timeline svg { display: block; min-width: 720px; width: 100%; }
+.timeline .lane-label { font-size: 12px; fill: var(--ink-2); }
+.timeline .tick { font-size: 11px; fill: var(--muted); }
+.timeline .dot { cursor: pointer; }
+.timeline .dot:hover, .timeline .dot.sel { stroke: var(--ink); stroke-width: 2; }
+.tip { position: fixed; pointer-events: none; z-index: 10; max-width: 340px; background: var(--surface); border: 1px solid var(--ring);
+  border-radius: 8px; padding: 8px 10px; font-size: 12px; box-shadow: 0 6px 20px rgba(0,0,0,.12); display: none; }
+
+/* ---- log + board ---- */
+.scroll { max-height: 640px; overflow-y: auto; }
+.task { display: grid; grid-template-columns: 52px 10px 1fr; gap: 8px; padding: 8px 4px; border-bottom: 1px solid var(--grid); }
+.task .time { font-variant-numeric: tabular-nums; color: var(--muted); font-size: 12px; padding-top: 1px; }
+.task .bar { width: 4px; border-radius: 2px; background: var(--seat); }
+.task .title { font-weight: 500; }
+.task .meta { font-size: 12px; color: var(--ink-2); }
+.task details summary { cursor: pointer; font-size: 12px; color: var(--muted); }
+.task details p { margin: 4px 0 0; font-size: 12px; color: var(--ink-2); white-space: pre-wrap; }
+.task.flash { background: color-mix(in srgb, var(--s1) 10%, transparent); }
+.lvl-error .title { color: var(--critical); }
+.lvl-good .title { color: var(--good-text); }
+.lvl-bad .title { color: var(--bad-text); }
+.thread { border: 1px solid var(--ring); border-radius: 10px; margin-bottom: 12px; overflow: hidden; }
+.thread > .th-head { display: flex; justify-content: space-between; gap: 8px; padding: 8px 12px; background: var(--page); border-bottom: 1px solid var(--ring); flex-wrap: wrap; }
+.thread .th-title { font-weight: 600; }
+.thread .th-meta { font-size: 12px; color: var(--ink-2); display: flex; gap: 6px; align-items: center; }
+.pill { font-size: 11px; font-weight: 600; padding: 1px 8px; border-radius: 999px; border: 1px solid var(--ring); }
+.pill.take { color: var(--good-text); } .pill.skip { color: var(--bad-text); } .pill.half { color: var(--s4); }
+.post { display: grid; grid-template-columns: 30px 1fr; gap: 10px; padding: 8px 12px; }
+.post .avatar { width: 30px; height: 30px; font-size: 11px; }
+.post .name { font-weight: 600; font-size: 13px; }
+.post .name small { font-weight: 400; color: var(--muted); margin-left: 6px; }
+.post .text { font-size: 13px; color: var(--ink); }
+.filterbar { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 8px; }
+.chip { font-size: 12px; padding: 3px 10px; border-radius: 999px; border: 1px solid var(--axis); background: var(--surface); cursor: pointer; }
+.chip.on { background: var(--ink); color: var(--page); border-color: var(--ink); }
+.empty { color: var(--muted); padding: 24px 8px; text-align: center; }
+
+/* ---- 14 days ---- */
+.heat { display: grid; gap: 3px; font-size: 11px; overflow-x: auto; }
+.heat .cell { height: 22px; border-radius: 4px; background: var(--grid); cursor: pointer; display: grid; place-items: center; color: var(--ink); font-variant-numeric: tabular-nums; }
+.heat .cell.today { outline: 2px solid var(--ink); outline-offset: -2px; }
+.heat .rl { color: var(--ink-2); white-space: nowrap; padding-right: 8px; align-self: center; }
+.heat .cl { color: var(--muted); text-align: center; }
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <h1 id="title">TIIM's trading desk</h1>
+    <p class="sub" id="subtitle">Loading...</p>
+  </div>
+  <div class="controls">
+    <a href="/dashboard">&larr; Dashboard</a>
+    <label>Account <select id="mode"></select></label>
+    <button id="prev" aria-label="Previous day">&lsaquo;</button>
+    <input type="date" id="day" aria-label="Day">
+    <button id="next" aria-label="Next day">&rsaquo;</button>
+    <button id="today">Today</button>
+    <button id="theme" title="Toggle theme">Theme</button>
+  </div>
+</header>
+<main>
+  <section class="card">
+    <div class="head-row">
+      <div><h2>The office</h2><p class="sub">Every agent at work, acting out each real task from the journal. Debates happen at the meeting table, briefs go on the whiteboard, results on the scoreboard. Replay any day, or watch live.</p></div>
+      <button id="clearSel" style="display:none">Show everyone</button>
+    </div>
+    <div class="sim" id="sim"></div>
+  </section>
+
+  <section class="card">
+    <div class="head-row">
+      <div><h2>Day timeline</h2><p class="sub" id="tlSub">Every task, by desk and time of day (your local time).</p></div>
+    </div>
+    <div class="timeline" id="timeline"></div>
+  </section>
+
+  <section class="card half">
+    <div class="head-row"><div><h2>Task log</h2><p class="sub" id="logSub"></p></div></div>
+    <div class="scroll" id="log"></div>
+  </section>
+
+  <section class="card half">
+    <div class="head-row"><div><h2>Discussion board</h2><p class="sub">Desk debates, briefs, Lab runs and the stand-up.</p></div></div>
+    <div class="filterbar" id="boardFilter"></div>
+    <div class="scroll" id="board"></div>
+  </section>
+
+  <section class="card">
+    <div class="head-row"><div><h2>Last 14 days</h2><p class="sub">Tasks per desk per day. Click a day to open it.</p></div></div>
+    <div class="heat" id="heat"></div>
+  </section>
+</main>
+<div class="tip" id="tip"></div>
+<script src="/officesim.js"></script>
+<script>
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const TZ = -new Date().getTimezoneOffset();
+let data = null, selected = null, boardKind = "all", timer = null, sim = null;
+
+function localDate(d = new Date()) { return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10); }
+function shiftDay(day, n) { const d = new Date(day + "T12:00:00"); d.setDate(d.getDate() + n); return localDate(d); }
+function hhmm(ts) { return ts ? new Date(ts).toLocaleTimeString([], {hour: "2-digit", minute: "2-digit"}) : ""; }
+function initials(name) { return name.split(/\s+/).map(w => w[0]).join("").slice(0, 2).toUpperCase(); }
+function agent(id) { return data.agents.find(a => a.id === id) || {name: id, color: "s1"}; }
+function seat(id) { return `--seat: var(--${agent(id).color})`; }
+function avatar(id, cls = "") { const a = agent(id); return `<span class="avatar ${cls}" style="${seat(id)}" aria-hidden="true">${esc(initials(a.name))}<span class="light"></span></span>`; }
+
+function setTheme(t) { if (t) document.documentElement.dataset.theme = t; localStorage.setItem("tiim-theme", t || ""); }
+setTheme(localStorage.getItem("tiim-theme"));
+$("theme").onclick = () => { setTheme(document.documentElement.dataset.theme === "dark" ? "light" :
+  document.documentElement.dataset.theme === "light" ? "dark" : (matchMedia("(prefers-color-scheme: dark)").matches ? "light" : "dark")); sim && sim.refreshColors(); };
+
+async function init() {
+  sim = OfficeSim.create($("sim"), {onSelect: id => select(id)});
+  const modes = await fetch("/api/modes").then(r => r.json()).catch(() => []);
+  const list = modes.length ? modes : ["demo"];
+  $("mode").innerHTML = list.map(m => `<option>${esc(m)}</option>`).join("");
+  const params = new URLSearchParams(location.search);
+  if (params.get("mode") && list.includes(params.get("mode"))) $("mode").value = params.get("mode");
+  $("day").value = params.get("day") || localDate();
+  selected = params.get("agent");
+  $("mode").onchange = load; $("day").onchange = load;
+  $("prev").onclick = () => { $("day").value = shiftDay($("day").value, -1); load(); };
+  $("next").onclick = () => { $("day").value = shiftDay($("day").value, 1); load(); };
+  $("today").onclick = () => { $("day").value = localDate(); load(); };
+  $("clearSel").onclick = () => select(null);
+  load();
+}
+
+async function load() {
+  clearTimeout(timer);
+  const mode = $("mode").value, day = $("day").value;
+  history.replaceState(null, "", `?mode=${encodeURIComponent(mode)}&day=${day}` + (selected ? `&agent=${selected}` : ""));
+  try {
+    const r = await fetch(`/api/office?mode=${encodeURIComponent(mode)}&day=${day}&tz=${TZ}`);
+    if (!r.ok) throw new Error(await r.text());
+    data = await r.json();
+  } catch (e) { $("subtitle").textContent = "Couldn't load the desk: " + e.message; return; }
+  $("next").disabled = data.is_today;
+  render();
+  if (data.is_today) timer = setTimeout(load, 60000);
+}
+
+function render() {
+  const judge = agent("judge").name;
+  document.title = `${judge} Trading Desk`;
+  $("title").textContent = `${judge}'s trading desk`;
+  const n = data.tasks.length, busy = data.agents.filter(a => a.tasks_today).length;
+  const when = data.is_today ? "Today" : new Date(data.day + "T12:00:00").toLocaleDateString([], {weekday: "long", month: "long", day: "numeric"});
+  $("subtitle").textContent = `${when}: ${n} task${n === 1 ? "" : "s"} across ${busy} of ${data.agents.length} desks` +
+    (data.is_today ? ` · updated ${hhmm(data.now)}, refreshes every minute` : "");
+  sim.setData({...data, mode: $("mode").value});
+  if (selected) sim.select(selected);
+  $("clearSel").style.display = selected ? "" : "none";
+  renderTimeline(); renderLog(); renderBoard(); renderHeat();
+}
+
+function select(id) {
+  selected = selected === id ? null : id;
+  $("clearSel").style.display = selected ? "" : "none";
+  history.replaceState(null, "", `?mode=${encodeURIComponent($("mode").value)}&day=${$("day").value}` + (selected ? `&agent=${selected}` : ""));
+  sim.select(selected);
+  renderTimeline(); renderLog(); renderBoard();
+}
+
+function renderTimeline() {
+  const lanes = selected ? [selected] : data.agents.map(a => a.id);
+  const W = 1000, L = 150, R = 16, top = 26, lh = 30, H = top + lanes.length * lh + 8;
+  const t0 = new Date(data.start).getTime(), span = new Date(data.end).getTime() - t0;
+  const x = ts => L + (new Date(ts).getTime() - t0) / span * (W - L - R);
+  let s = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Tasks by desk over the day">`;
+  for (let h = 0; h <= 24; h += 3) {
+    const xx = L + h / 24 * (W - L - R);
+    s += `<line x1="${xx}" x2="${xx}" y1="${top - 6}" y2="${H - 4}" stroke="var(--grid)"/>` +
+         `<text class="tick" x="${xx}" y="14" text-anchor="middle">${String(h).padStart(2, "0")}:00</text>`;
+  }
+  lanes.forEach((id, i) => {
+    const y = top + i * lh + lh / 2;
+    s += `<line x1="${L}" x2="${W - R}" y1="${y}" y2="${y}" stroke="var(--grid)" stroke-dasharray="2 4"/>` +
+         `<text class="lane-label" x="${L - 10}" y="${y + 4}" text-anchor="end">${esc(agent(id).name)}</text>`;
+  });
+  if (data.is_today) {
+    const nx = x(data.now);
+    s += `<line x1="${nx}" x2="${nx}" y1="${top - 6}" y2="${H - 4}" stroke="var(--critical)" stroke-width="1.5"/>`;
+  }
+  data.tasks.forEach((t, k) => {
+    const i = lanes.indexOf(t.agent);
+    if (i < 0 || !t.ts) return;
+    const y = top + i * lh + lh / 2, fill = t.level === "error" ? "var(--critical)" : t.level === "bad" ? "var(--bad-text)" :
+      t.level === "good" ? "var(--good)" : `var(--${agent(t.agent).color})`;
+    s += `<circle class="dot" data-k="${k}" cx="${x(t.ts).toFixed(1)}" cy="${y}" r="${t.level === "info" ? 5 : 6.5}" fill="${fill}" fill-opacity=".85"/>`;
+  });
+  s += `</svg>`;
+  $("timeline").innerHTML = data.tasks.length ? s : `<div class="empty">No tasks on this day. The desk works when ${esc(agent("judge").name)} is running.</div>`;
+  $("tlSub").textContent = `Every task, by desk and time of day (your local time). ${data.tasks.length} dots${data.is_today ? "; the red line is now" : ""}. Click a dot to find it in the log.`;
+  const tip = $("tip");
+  $("timeline").querySelectorAll(".dot").forEach(c => {
+    const t = data.tasks[+c.dataset.k];
+    c.onmousemove = e => { tip.style.display = "block"; tip.style.left = Math.min(e.clientX + 14, innerWidth - 350) + "px"; tip.style.top = (e.clientY + 14) + "px";
+      tip.innerHTML = `<b>${hhmm(t.ts)} · ${esc(agent(t.agent).name)}</b><br>${esc(t.title)}`; };
+    c.onmouseleave = () => tip.style.display = "none";
+    c.onclick = () => { const el = document.querySelector(`.task[data-k="${c.dataset.k}"]`);
+      if (el) { el.scrollIntoView({block: "center", behavior: "smooth"}); el.classList.add("flash"); setTimeout(() => el.classList.remove("flash"), 1600); } };
+  });
+}
+
+function renderLog() {
+  const rows = data.tasks.map((t, k) => [t, k]).filter(([t]) => !selected || t.agent === selected).reverse();
+  $("logSub").textContent = (selected ? agent(selected).name + ": " : "") + `${rows.length} task${rows.length === 1 ? "" : "s"}, newest first`;
+  $("log").innerHTML = rows.length ? rows.map(([t, k]) => `<div class="task lvl-${t.level}" data-k="${k}" style="${seat(t.agent)}">
+      <span class="time">${hhmm(t.ts)}</span><span class="bar"></span>
+      <div><div class="title">${esc(t.title)}</div>
+        <div class="meta">${esc(agent(t.agent).name)}${t.trade_id ? ` · trade #${t.trade_id}` : ""}</div>
+        ${t.detail && t.detail !== t.title ? `<details><summary>Details</summary><p>${esc(t.detail)}</p></details>` : ""}</div></div>`).join("")
+    : `<div class="empty">Nothing logged${selected ? " at this desk" : ""} on this day.</div>`;
+}
+
+function renderBoard() {
+  const kinds = [["all", "All"], ["debate", "Debates"], ["brief", "Briefs"], ["lab", "Lab"], ["plan", "Plans"], ["standup", "Stand-up"]];
+  $("boardFilter").innerHTML = kinds.map(([k, l]) => `<button class="chip ${boardKind === k ? "on" : ""}" data-k="${k}">${l}</button>`).join("");
+  $("boardFilter").querySelectorAll(".chip").forEach(b => b.onclick = () => { boardKind = b.dataset.k; renderBoard(); });
+  let threads = data.threads.filter(t => boardKind === "all" || t.kind === boardKind);
+  if (selected) threads = threads.filter(t => t.posts.some(p => p.agent === selected));
+  threads.sort((a, b) => (a.kind === "standup") - (b.kind === "standup") || (b.ts || "").localeCompare(a.ts || ""));
+  if (boardKind === "all") { const su = threads.findIndex(t => t.kind === "standup"); if (su > 0) threads.unshift(threads.splice(su, 1)[0]); }
+  $("board").innerHTML = threads.length ? threads.map(th => {
+    const r = th.outcome, verdict = th.verdict ? `<span class="pill ${esc(th.verdict)}">${esc(th.verdict.toUpperCase())}</span>` : "";
+    const res = r == null ? (th.kind === "debate" ? `<span>${th.shadow ? "virtual" : "real"}, open</span>` : "") :
+      `<span style="color:${r > 0 ? "var(--good-text)" : "var(--bad-text)"};font-weight:600">${r > 0 ? "+" : ""}${r.toFixed(2)}R</span>`;
+    const markets = th.markets ? `<div class="post"><span></span><div class="text" style="font-size:12px;color:var(--ink-2)">` +
+      Object.entries(th.markets).map(([s, m]) => `<b>${esc(s)}</b> ${esc(m.bias)} ${m.confidence}%`).join(" · ") + `</div></div>` : "";
+    return `<article class="thread"><div class="th-head"><span class="th-title">${esc(th.title)}</span>
+      <span class="th-meta">${th.kind !== "standup" ? hhmm(th.ts) : ""} ${verdict} ${res}</span></div>` +
+      th.posts.filter(p => !selected || th.kind !== "standup" || p.agent === selected).map(p => `<div class="post">${avatar(p.agent)}<div>
+        <div class="name">${esc(agent(p.agent).name)}${p.meta ? `<small>${esc(p.meta)}</small>` : ""}</div>
+        <div class="text">${esc(p.text)}</div></div></div>`).join("") + markets + `</article>`;
+  }).join("") : `<div class="empty">No discussions on this day. Debates happen when a setup would become a real trade.</div>`;
+}
+
+function renderHeat() {
+  const days = data.history, ids = data.agents.map(a => a.id);
+  const max = Math.max(1, ...days.flatMap(d => ids.map(id => d.counts[id] || 0)));
+  let h = `<span></span>` + days.map(d => `<span class="cl">${new Date(d.day + "T12:00:00").toLocaleDateString([], {weekday: "narrow"})}<br>${d.day.slice(8)}</span>`).join("");
+  ids.forEach(id => {
+    h += `<span class="rl">${esc(agent(id).name)}</span>` + days.map(d => {
+      const v = d.counts[id] || 0, a = v ? 0.18 + 0.82 * v / max : 0;
+      return `<span class="cell ${d.day === data.day ? "today" : ""}" data-day="${d.day}" title="${esc(agent(id).name)}, ${d.day}: ${v} tasks"
+        style="${v ? `background: color-mix(in srgb, var(--${agent(id).color}) ${Math.round(a * 100)}%, var(--grid)); color: ${a > .55 ? "#fff" : "var(--ink)"}` : ""}">${v || ""}</span>`;
+    }).join("");
+  });
+  $("heat").style.gridTemplateColumns = `max-content repeat(${days.length}, minmax(28px, 1fr))`;
+  $("heat").innerHTML = h;
+  $("heat").querySelectorAll(".cell").forEach(c => c.onclick = () => { $("day").value = c.dataset.day; load(); });
+}
+
+init();
+</script>
+</body>
+</html>
