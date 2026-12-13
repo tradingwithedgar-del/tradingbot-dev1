@@ -98,12 +98,24 @@ def create_app(db_path: str | Path | None = None) -> FastAPI:
             return j.trades("status='closed' AND mode=?", (mode,), order="closed_at")
         return j.trades("status='closed' AND mode=? AND shadow=?", (mode, shadow), order="closed_at")
 
+    def page(file: str) -> Response:
+        html = (STATIC / file).read_text(encoding="utf-8")
+        return Response(html.replace("TIIM", name) if name != "TIIM" else html, media_type="text/html")
+
+    # DASHBOARD_HOME=office makes the trading desk office the front page (e.g. on your own domain).
+    office_home = os.getenv("DASHBOARD_HOME", "").strip().lower() == "office"
+
     @app.get("/")
     def index():
-        if name == "TIIM":
-            return FileResponse(STATIC / "index.html")
-        html = (STATIC / "index.html").read_text(encoding="utf-8").replace("TIIM", name)
-        return Response(html, media_type="text/html")
+        return page("office.html" if office_home else "index.html")
+
+    @app.get("/dashboard")
+    def dashboard_page():
+        return page("index.html")
+
+    @app.get("/office")
+    def office_page():
+        return page("office.html")
 
     @app.get("/plotly.min.js")
     def plotly_js():
@@ -316,6 +328,18 @@ def create_app(db_path: str | Path | None = None) -> FastAPI:
     @app.get("/api/plan")
     def weekly_plan(mode: str):
         return j.get(f"plan:{mode}") or {}
+
+    @app.get("/api/office")
+    def office(mode: str, day: str | None = None, tz: int = 0):
+        """The virtual desk: each agent's tasks on `day` (viewer's local date, tz = minutes east of UTC) + board."""
+        from ..office import office_day
+
+        if day is not None:
+            try:
+                pd.Timestamp(day)
+            except ValueError:
+                raise HTTPException(400, "day must be YYYY-MM-DD")
+        return office_day(j, mode, day, max(-900, min(900, tz)), name)
 
     @app.get("/api/events")
     def events(mode: str, limit: int = 200):

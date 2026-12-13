@@ -49,3 +49,7 @@ Only one `claude` process runs at a time on the server.
 
 `tiim desk` shows the latest brief, recent debates, report cards and the Lab's last run. The dashboard has the same
 in its "Trading desk" card, and each trade's "Why TIIM took…" panel shows its debate.
+
+The **office** page (`/office` on the dashboard) shows the desk visually: each agent at its own desk, a timeline of
+every task it did each day, the discussion board (debates, verdicts, briefs, Lab runs, a daily stand-up) and 14 days
+of activity. [DOMAIN.md](DOMAIN.md) puts it on meetgrandnash.com.

@@ -47,6 +47,10 @@ This uses your Claude plan's usage allowance (one call every 5 minutes at most).
 | Change settings | `nano /opt/tiim/.env`, then `systemctl restart tiim` |
 | Update log | `journalctl -u tiim-update` |
 
+## Your own domain (meetgrandnash.com)
+To open the dashboard and the trading desk office at `https://meetgrandnash.com` instead of the server's IP,
+follow [DOMAIN.md](DOMAIN.md) (Cloudflare Tunnel, about 10 minutes).
+
 ## Adding your strategies
 Describe the strategy to Claude. It's added to `my_strategies/` in GitHub, and the server picks it up within
 15 minutes after TIIM's checks pass. `tiim strategies` shows it in the library.
