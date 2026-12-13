@@ -45,34 +45,45 @@ button { cursor: pointer; }
 button:focus-visible, .desk:focus-visible, select:focus-visible, input:focus-visible { outline: 2px solid var(--s1); outline-offset: 2px; }
 .head-row { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; flex-wrap: wrap; margin-bottom: 12px; }
 
-/* ---- the floor ---- */
-.floor { background: var(--floor); border-radius: 10px; padding: 18px; display: grid; gap: 18px;
-  grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); align-items: start; }
-.pod { border: 1px dashed var(--axis); border-radius: 12px; padding: 12px; display: flex; flex-direction: column; gap: 10px; }
-.pod > .label { font-size: 11px; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
-.desk { position: relative; display: grid; grid-template-columns: 44px 1fr; gap: 10px; align-items: start; text-align: left;
-  background: var(--surface); border: 1px solid var(--ring); border-radius: 10px; padding: 10px 12px 12px; width: 100%;
-  cursor: pointer; transition: transform .12s ease, box-shadow .12s ease; }
-.desk:hover { transform: translateY(-1px); box-shadow: 0 4px 14px rgba(0,0,0,.07); }
-.desk.sel { border-color: var(--seat); box-shadow: 0 0 0 2px var(--seat) inset; }
-.desk.away { opacity: .62; }
-.desk::after { content: ""; position: absolute; left: 12px; right: 12px; bottom: -6px; height: 6px; border-radius: 0 0 6px 6px;
-  background: var(--wood); border: 1px solid var(--ring); border-top: 0; }
-.avatar { width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; color: #fff; font-weight: 700;
-  font-size: 14px; background: var(--seat); position: relative; }
-.light { position: absolute; right: -1px; bottom: -1px; width: 13px; height: 13px; border-radius: 50%; border: 2px solid var(--surface); background: var(--axis); }
-.working .light { background: var(--good); animation: pulse 1.6s ease-in-out infinite; }
-.idle .light, .done .light { background: var(--warning); }
-@keyframes pulse { 0%,100% { box-shadow: 0 0 0 0 rgba(12,163,12,.5); } 50% { box-shadow: 0 0 0 5px rgba(12,163,12,0); } }
-@media (prefers-reduced-motion: reduce) { .working .light { animation: none; } .desk { transition: none; } }
-.desk .who { font-weight: 600; display: flex; gap: 6px; align-items: baseline; flex-wrap: wrap; }
-.desk .role { color: var(--ink-2); font-size: 12px; }
-.desk .runs { font-size: 11px; color: var(--muted); border: 1px solid var(--ring); border-radius: 999px; padding: 0 6px; }
-.monitor { margin-top: 6px; background: var(--page); border: 1px solid var(--ring); border-radius: 6px; padding: 5px 8px; font-size: 12px;
-  color: var(--ink-2); min-height: 30px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
-.count { font-variant-numeric: tabular-nums; font-size: 12px; color: var(--ink-2); margin-left: auto; }
-.desk.judge { grid-template-columns: 52px 1fr; }
-.desk.judge .avatar { width: 52px; height: 52px; font-size: 16px; }
+/* ---- the office simulation ---- */
+.sim-bar { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 6px; }
+.sim-clock { display: flex; align-items: baseline; gap: 10px; }
+.sim-time { font-size: 26px; font-weight: 700; font-variant-numeric: tabular-nums; letter-spacing: -.01em; }
+.sim-mode { font-size: 12px; font-weight: 600; color: var(--ink-2); border: 1px solid var(--ring); border-radius: 999px; padding: 2px 9px; }
+.sim-mode.live { color: #fff; background: var(--critical); border-color: var(--critical); }
+.sim-speeds { display: inline-flex; gap: 0; }
+.sim-speeds button { border-radius: 0; margin-left: -1px; }
+.sim-speeds button:first-child { border-radius: 6px 0 0 6px; } .sim-speeds button:last-child { border-radius: 0 6px 6px 0; }
+.sim button.on { background: var(--ink); color: var(--page); border-color: var(--ink); }
+.sim-names[aria-pressed="false"] { opacity: .6; }
+.sim-scrub { position: relative; margin-bottom: 10px; }
+.sim-ticks { position: absolute; left: 8px; right: 8px; top: 0; height: 8px; pointer-events: none; }
+.sim-ticks i { position: absolute; width: 2px; height: 8px; opacity: .7; border-radius: 1px; }
+.sim-range { width: 100%; margin: 10px 0 0; padding: 0; accent-color: var(--ink); }
+.sim-main { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 14px; }
+@media (max-width: 1000px) { .sim-main { grid-template-columns: 1fr; } }
+.sim-stage { background: radial-gradient(ellipse at 50% 40%, color-mix(in srgb, var(--surface) 70%, #c9d6e8), var(--page)); border-radius: 10px; border: 1px solid var(--ring); overflow: hidden; touch-action: none; }
+.sim-stage canvas { display: block; width: 100%; height: clamp(320px, 56vw, 660px); }
+.sim-side { display: flex; flex-direction: column; min-height: 0; max-height: clamp(320px, 56vw, 660px); }
+@media (max-width: 1000px) { .sim-side { max-height: 380px; } }
+.sim-side h3 { font-size: 13px; margin: 12px 0 6px; }
+.sim-who { border: 1px solid var(--ring); border-radius: 10px; padding: 10px 12px; font-size: 13px; }
+.sim-who .sim-hint { margin: 0; color: var(--ink-2); }
+.sim-who-head { display: flex; gap: 10px; align-items: center; }
+.sim-who-head .dot { width: 14px; height: 14px; border-radius: 50%; background: var(--seat); flex: none; }
+.sim-who .role { color: var(--ink-2); font-size: 12px; }
+.sim-doing { margin-top: 8px; font-weight: 600; }
+.sim-count { color: var(--ink-2); font-size: 12px; margin-top: 2px; }
+.sim-who ul { list-style: none; padding: 0; margin: 6px 0 0; font-size: 12px; }
+.sim-who li { padding: 3px 0; border-top: 1px solid var(--grid); }
+.sim-who li span { color: var(--muted); font-variant-numeric: tabular-nums; margin-right: 4px; }
+.sim-chatter { list-style: none; margin: 0; padding: 0; overflow-y: auto; flex: 1; min-height: 120px; font-size: 12.5px; }
+.sim-chatter li { padding: 6px 2px 6px 10px; border-bottom: 1px solid var(--grid); border-left: 3px solid var(--seat); animation: drop .25s ease-out; }
+.sim-chatter li b { color: var(--ink); }
+.sim-chatter li .t { color: var(--muted); font-variant-numeric: tabular-nums; margin-right: 6px; font-size: 11px; }
+.sim-chatter li.tone-bad .m { color: var(--bad-text); } .sim-chatter li.tone-good .m { color: var(--good-text); }
+@keyframes drop { from { opacity: 0; transform: translateY(-4px); } }
+@media (prefers-reduced-motion: reduce) { .sim-chatter li { animation: none; } }
 
 /* ---- timeline ---- */
 .timeline { width: 100%; overflow-x: auto; }
@@ -140,10 +151,10 @@ button:focus-visible, .desk:focus-visible, select:focus-visible, input:focus-vis
 <main>
   <section class="card">
     <div class="head-row">
-      <div><h2>The floor</h2><p class="sub">Each agent's desk. Green light: worked in the last 30 minutes. Click a desk to follow only that agent.</p></div>
+      <div><h2>The office</h2><p class="sub">Every agent at work, acting out each real task from the journal. Debates happen at the meeting table, briefs go on the whiteboard, results on the scoreboard. Replay any day, or watch live.</p></div>
       <button id="clearSel" style="display:none">Show everyone</button>
     </div>
-    <div class="floor" id="floor"></div>
+    <div class="sim" id="sim"></div>
   </section>
 
   <section class="card">
@@ -170,18 +181,12 @@ button:focus-visible, .desk:focus-visible, select:focus-visible, input:focus-vis
   </section>
 </main>
 <div class="tip" id="tip"></div>
+<script src="/officesim.js"></script>
 <script>
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const TZ = -new Date().getTimezoneOffset();
-const PODS = [
-  ["Research", ["research", "news"]],
-  ["Analysis & debate", ["technical", "bull", "bear"]],
-  ["Head trader", ["judge"]],
-  ["Execution", ["risk", "executor"]],
-  ["Back office", ["scorekeeper", "lab"]],
-];
-let data = null, selected = null, boardKind = "all", timer = null;
+let data = null, selected = null, boardKind = "all", timer = null, sim = null;
 
 function localDate(d = new Date()) { return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10); }
 function shiftDay(day, n) { const d = new Date(day + "T12:00:00"); d.setDate(d.getDate() + n); return localDate(d); }
@@ -193,10 +198,11 @@ function avatar(id, cls = "") { const a = agent(id); return `<span class="avatar
 
 function setTheme(t) { if (t) document.documentElement.dataset.theme = t; localStorage.setItem("tiim-theme", t || ""); }
 setTheme(localStorage.getItem("tiim-theme"));
-$("theme").onclick = () => setTheme(document.documentElement.dataset.theme === "dark" ? "light" :
-  document.documentElement.dataset.theme === "light" ? "dark" : (matchMedia("(prefers-color-scheme: dark)").matches ? "light" : "dark"));
+$("theme").onclick = () => { setTheme(document.documentElement.dataset.theme === "dark" ? "light" :
+  document.documentElement.dataset.theme === "light" ? "dark" : (matchMedia("(prefers-color-scheme: dark)").matches ? "light" : "dark")); sim && sim.refreshColors(); };
 
 async function init() {
+  sim = OfficeSim.create($("sim"), {onSelect: id => select(id)});
   const modes = await fetch("/api/modes").then(r => r.json()).catch(() => []);
   const list = modes.length ? modes : ["demo"];
   $("mode").innerHTML = list.map(m => `<option>${esc(m)}</option>`).join("");
@@ -234,31 +240,18 @@ function render() {
   const when = data.is_today ? "Today" : new Date(data.day + "T12:00:00").toLocaleDateString([], {weekday: "long", month: "long", day: "numeric"});
   $("subtitle").textContent = `${when}: ${n} task${n === 1 ? "" : "s"} across ${busy} of ${data.agents.length} desks` +
     (data.is_today ? ` · updated ${hhmm(data.now)}, refreshes every minute` : "");
-  renderFloor(); renderTimeline(); renderLog(); renderBoard(); renderHeat();
+  sim.setData({...data, mode: $("mode").value});
+  if (selected) sim.select(selected);
+  $("clearSel").style.display = selected ? "" : "none";
+  renderTimeline(); renderLog(); renderBoard(); renderHeat();
 }
 
 function select(id) {
   selected = selected === id ? null : id;
   $("clearSel").style.display = selected ? "" : "none";
   history.replaceState(null, "", `?mode=${encodeURIComponent($("mode").value)}&day=${$("day").value}` + (selected ? `&agent=${selected}` : ""));
-  renderFloor(); renderTimeline(); renderLog(); renderBoard();
-}
-
-function renderFloor() {
-  $("clearSel").style.display = selected ? "" : "none";
-  $("floor").innerHTML = PODS.map(([label, ids]) => `<div class="pod"><div class="label">${esc(label)}</div>` + ids.map(id => {
-    const a = agent(id), last = a.last_task;
-    const status = {working: "Working now", idle: "Idle", done: "Done for the day", away: "No tasks"}[a.status] || "";
-    return `<button class="desk ${a.status} ${id === "judge" ? "judge" : ""} ${selected === id ? "sel" : ""}" style="${seat(id)}" data-id="${id}"
-      aria-pressed="${selected === id}" aria-label="${esc(a.name)}: ${status}, ${a.tasks_today} tasks">
-      ${avatar(id)}
-      <span style="min-width:0">
-        <span class="who">${esc(a.name)} <span class="runs">${esc(a.runs)}</span><span class="count">${a.tasks_today} task${a.tasks_today === 1 ? "" : "s"}</span></span>
-        <span class="role" style="display:block">${esc(a.role)}</span>
-        <span class="monitor">${last ? `<b>${hhmm(last.ts)}</b> ${esc(last.title)}` : `<i>${esc(status)}</i>`}</span>
-      </span></button>`;
-  }).join("") + `</div>`).join("");
-  document.querySelectorAll(".desk").forEach(b => b.onclick = () => select(b.dataset.id));
+  sim.select(selected);
+  renderTimeline(); renderLog(); renderBoard();
 }
 
 function renderTimeline() {

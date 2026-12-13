@@ -1,8 +1,12 @@
 # The trading desk office on meetgrandnash.com
 
-The office (`/office`, or the front page once the domain is set up) shows every agent on TIIM's desk at its own
-desk, a timeline of every task each one did that day, the discussion board (bull/bear debates, the judge's
-verdicts, research briefs, Lab runs and a daily stand-up) and the last 14 days of activity. It reads the same
+The office (`/office`, or the front page once the domain is set up) is a little simulated office: every agent on
+TIIM's desk is a character at its own desk, acting out each real task from the journal. Setups are argued at the
+meeting table (Bull, Bear, the Technical Analyst, the Research Analyst, the Risk Officer and TIIM as judge, in
+speech bubbles), the Research Analyst writes the brief on the whiteboard, the Scorekeeper posts results on the
+scoreboard, the Executor's orders show on the TV, and between tasks people get coffee or take a break. Watch it
+live, or replay any day at 60× to 3600× with the time slider. Below it: a timeline of every task, the task log,
+the discussion board (debates, verdicts, briefs, Lab runs, a daily stand-up) and the last 14 days of activity. It reads the same
 journal as the dashboard. It is read-only and can't place trades.
 
 It reaches your domain through a **Cloudflare Tunnel**: the server connects out to Cloudflare, Cloudflare serves

@@ -72,6 +72,7 @@ def test_office_page_and_api(tmp_path, monkeypatch):
     _journal(tmp_path)
     c = TestClient(create_app(tmp_path / "j.db"))
     assert c.get("/office").status_code == 200 and "Trading Desk" in c.get("/office").text
+    assert c.get("/officesim.js").status_code == 200 and "OfficeSim" in c.get("/officesim.js").text
     assert "Trading Desk" not in c.get("/").text and c.get("/dashboard").status_code == 200
     r = c.get("/api/office", params={"mode": "demo", "day": "2026-12-10"})
     assert r.status_code == 200 and r.json()["day"] == "2026-12-10"

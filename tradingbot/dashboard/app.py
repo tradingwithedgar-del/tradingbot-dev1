@@ -129,6 +129,10 @@ def create_app(db_path: str | Path | None = None) -> FastAPI:
         # TradingView Lightweight Charts (Apache-2.0), bundled so the dashboard needs no CDN.
         return FileResponse(STATIC / "vendor" / "lightweight-charts.js", media_type="text/javascript")
 
+    @app.get("/officesim.js")
+    def officesim_js():
+        return FileResponse(STATIC / "officesim.js", media_type="text/javascript")
+
     @app.get("/tiimchart.js")
     def tiimchart_js():
         return FileResponse(STATIC / "tiimchart.js", media_type="text/javascript")
