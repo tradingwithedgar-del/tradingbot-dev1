@@ -227,9 +227,11 @@ function layout(extra = {}) {
 const cfg = {displayModeBar: false, responsive: true};
 
 let MODE = null;
+const MODE_NAMES = {demo: 'Trading account', live: 'Live account', backtest: 'Backtest'};
+const modeName = m => MODE_NAMES[m] || m;
 async function init() {
   const modes = await get('/api/modes');
-  $('mode').innerHTML = modes.map(m => `<option>${m}</option>`).join('') || '<option>demo</option>';
+  $('mode').innerHTML = modes.map(m => `<option value="${m}">${modeName(m)}</option>`).join('') || `<option value="demo">${modeName('demo')}</option>`;
   MODE = $('mode').value;
   ['showSwings','showZones','showVirtual'].forEach(id => $(id).addEventListener('change', () => refreshView()));
   $('viewSym').addEventListener('change', () => { refreshView(); if (CHART_TAB === 'tv') loadTradingView(true); });
@@ -434,7 +436,7 @@ function renderNews(nw) {
 }
 
 function renderSummary(s) {
-  $('ruleline').textContent = `Risk ${fmtPct(s.risk_per_trade, 0)} per trade for a ${s.reward_multiple}R target (${fmtPct(s.risk_per_trade * s.reward_multiple, 0)}) · ${s.mode} account`;
+  $('ruleline').textContent = `Risk ${fmtPct(s.risk_per_trade, 0)} per trade for a ${s.reward_multiple}R target (${fmtPct(s.risk_per_trade * s.reward_multiple, 0)}) · ${modeName(s.mode)}`;
   const sv = s.survival;
   $('survival').innerHTML = `<span class="badge" title="${esc(sv.detail)}"><span class="dot" style="background:var(--${sv.level})"></span>${esc(sv.label)} <span class="muted" style="font-weight:400">${esc(sv.detail)}</span></span>`;
   $('halt').style.display = s.halted ? 'block' : 'none';
