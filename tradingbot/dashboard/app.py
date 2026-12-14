@@ -290,6 +290,39 @@ def create_app(db_path: str | Path | None = None) -> FastAPI:
         order = {sym: i for i, sym in enumerate(settings.symbols)}
         return sorted(found, key=lambda x: order.get(x, 999))
 
+    @app.get("/api/screens")
+    def screens_api(mode: str):
+        """The trading floor's screens: the market the desk is on now (big screen) and the three markets of most
+        interest this week, each with its chart and the technicals TIIM draws (EMAs, zones, swings)."""
+        from ..office import screens as pick
+
+        def trim(v: dict, n: int) -> dict:
+            k = max(0, len(v.get("t") or []) - n)
+            out = {key: (val[k:] if isinstance(val, list) and key in ("t", "open", "high", "low", "close", "ema50",
+                                                                        "ema200", "rsi", "macd_hist") else val)
+                   for key, val in v.items() if key not in ("candles",)}
+            start = out["t"][0] if out.get("t") else ""
+            out["swings"] = [s for s in v.get("swings") or [] if s.get("t", "") >= start]
+            out["divergences"] = [d for d in v.get("divergences") or [] if d.get("t1", "") >= start]
+            out["htf"] = {"bias": (v.get("htf") or {}).get("bias"), "score": (v.get("htf") or {}).get("score")}
+            return out
+
+        picked = pick(j, mode)
+        res = {"now": None, "majors": []}
+        if picked["now"]:
+            v = j.get(f"view:{mode}:{picked['now']['symbol']}")
+            if v:
+                sym = picked["now"]["symbol"]
+                keep = ["id", "shadow", "side", "status", "strategy", "opened_at", "entry", "stop", "take_profit"]
+                tr = j.trades("mode=? AND symbol=? AND status='open'", (mode, sym), order="id DESC", limit=5)
+                res["now"] = dict(picked["now"], view=trim(v, 200),
+                                  trades=[{k: t.get(k) for k in keep} for t in tr])
+        for m in picked["majors"]:
+            v = j.get(f"view:{mode}:{m['symbol']}")
+            if v:
+                res["majors"].append(dict(m, view=trim(v, 120)))
+        return res
+
     @app.get("/api/view")
     def view(mode: str, symbol: str):
         v = j.get(f"view:{mode}:{symbol}")

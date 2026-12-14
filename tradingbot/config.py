@@ -177,6 +177,32 @@ class LabConfig:
     max_markets: int = field(default_factory=lambda: _env_int("LAB_MAX_MARKETS", 30))   # a rotating sample per night
 
 
+# Sites the agents may read in the Learning Center: education, central banks, regulators, research.
+CAMPUS_DOMAINS = ("investopedia.com,babypips.com,cmegroup.com,cboe.com,federalreserve.gov,stlouisfed.org,bis.org,imf.org,"
+                  "ecb.europa.eu,bankofengland.co.uk,sec.gov,cftc.gov,bls.gov,nber.org,ssrn.com,arxiv.org,quantpedia.com,"
+                  "corporatefinanceinstitute.com,schwab.com,en.wikipedia.org")
+
+
+@dataclass
+class CampusConfig:
+    """Learning Center + Lounge (see CAMPUS.md): the agents study in the last hour of each trading session,
+    brief the desk at the next session's open, and take a break in the lounge once a day."""
+    enabled: bool = field(default_factory=lambda: os.getenv("CAMPUS_ENABLED", "1") not in {"0", "false", "no", "NO"})
+    daily_calls: int = field(default_factory=lambda: _env_int("CAMPUS_DAILY_CALLS", 100))
+    model_study: str = field(default_factory=lambda: os.getenv("CAMPUS_MODEL_STUDY", "sonnet"))
+    model_memo: str = field(default_factory=lambda: os.getenv("CAMPUS_MODEL_MEMO", "opus"))
+    domains: list[str] = field(default_factory=lambda: [d.strip().lower() for d in
+                                                        (os.getenv("CAMPUS_DOMAINS") or CAMPUS_DOMAINS).split(",") if d.strip()])
+    max_searches: int = field(default_factory=lambda: _env_int("CAMPUS_MAX_SEARCHES", 3))    # per study session
+    max_fetches: int = field(default_factory=lambda: _env_int("CAMPUS_MAX_FETCHES", 3))      # pages read per study session
+    # Study runs in its own Claude slot so the desk is never stuck waiting behind a long study session
+    # (two `claude` processes at most). CAMPUS_OWN_SLOT=0 shares the desk's slot (a 1 GB server).
+    own_slot: bool = field(default_factory=lambda: os.getenv("CAMPUS_OWN_SLOT", "1") not in {"0", "false", "no", "NO"})
+    lounge_minutes: int = 20
+    briefing_minutes: int = 15
+    memo_max_age_hours: float = 36       # the desk stops quoting a memo older than this
+
+
 @dataclass
 class Settings:
     # The agent's name (shown in logs, the dashboard and the desk's prompts). Its knowledge lives in the journal,
@@ -209,6 +235,7 @@ class Settings:
     news: NewsConfig = field(default_factory=NewsConfig)
     desk: DeskConfig = field(default_factory=DeskConfig)
     lab: LabConfig = field(default_factory=LabConfig)
+    campus: CampusConfig = field(default_factory=CampusConfig)
     # Strategies the human has explicitly approved for the live account.
     live_approved_strategies: list[str] = field(
         default_factory=lambda: [s.strip() for s in os.getenv("LIVE_APPROVED_STRATEGIES", "sd_reversal,divergence,structure_trend").split(",") if s.strip()]

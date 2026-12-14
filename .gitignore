@@ -7,3 +7,4 @@ data/STOP
 .pytest_cache/
 .venv/
 data/.claude-cli.lock
+data/.claude-cli-study.lock

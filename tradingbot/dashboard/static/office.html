@@ -77,6 +77,26 @@ button:focus-visible, .desk:focus-visible, select:focus-visible, input:focus-vis
 .sim-who ul { list-style: none; padding: 0; margin: 6px 0 0; font-size: 12px; }
 .sim-who li { padding: 3px 0; border-top: 1px solid var(--grid); }
 .sim-who li span { color: var(--muted); font-variant-numeric: tabular-nums; margin-right: 4px; }
+.sim-persona { margin-top: 8px; font-size: 12px; color: var(--ink-2); border-top: 1px solid var(--grid); padding-top: 6px; }
+
+/* ---- trading floor screens ---- */
+.screens { display: grid; gap: 12px; }
+.scr { border: 1px solid var(--ring); border-radius: 10px; overflow: hidden; background: var(--surface); min-width: 0; }
+.scr-head { display: flex; gap: 10px; align-items: baseline; flex-wrap: wrap; padding: 8px 12px; border-bottom: 1px solid var(--ring); background: var(--page); }
+.scr-head .sym { font-weight: 700; font-size: 16px; }
+.scr.big .scr-head .sym { font-size: 20px; }
+.scr-head .why { color: var(--ink-2); font-size: 12px; }
+.scr-head .read { margin-left: auto; font-size: 12px; color: var(--ink-2); display: flex; gap: 8px; flex-wrap: wrap; }
+.scr-head .bias { font-weight: 700; }
+.scr-head .bias.bull { color: var(--good-text); } .scr-head .bias.bear { color: var(--bad-text); }
+.scr-head .live { display: inline-flex; align-items: center; gap: 5px; font-size: 11px; font-weight: 700; color: var(--critical); }
+.scr-head .live::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--critical); animation: blink 1.4s infinite; }
+@keyframes blink { 50% { opacity: .25; } }
+.scr-chart { height: 460px; }
+.scr-row { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.scr-row .scr-chart { height: 260px; }
+@media (max-width: 1000px) { .scr-row { grid-template-columns: 1fr; } .scr-chart { height: 340px; } }
+.scr-empty { display: grid; place-items: center; height: 100%; color: var(--muted); font-size: 13px; padding: 20px; text-align: center; }
 .sim-chatter { list-style: none; margin: 0; padding: 0; overflow-y: auto; flex: 1; min-height: 120px; font-size: 12.5px; }
 .sim-chatter li { padding: 6px 2px 6px 10px; border-bottom: 1px solid var(--grid); border-left: 3px solid var(--seat); animation: drop .25s ease-out; }
 .sim-chatter li b { color: var(--ink); }
@@ -151,10 +171,22 @@ button:focus-visible, .desk:focus-visible, select:focus-visible, input:focus-vis
 <main>
   <section class="card">
     <div class="head-row">
-      <div><h2>The office</h2><p class="sub">Every agent at work, acting out each real task from the journal. Debates happen at the meeting table, briefs go on the whiteboard, results on the scoreboard. Replay any day, or watch live.</p></div>
+      <div><h2>The office</h2><p class="sub">Every agent at work, acting out each real task from the journal. Debates happen at the meeting table, briefs go on the whiteboard, results on the scoreboard. In the last hour of each trading session (Sydney, Tokyo, London, New York) the agents study in the Learning Center, and they teach what they learned at the next session's open. Each one also takes a daily break in the Lounge. Replay any day, or watch live.</p></div>
       <button id="clearSel" style="display:none">Show everyone</button>
     </div>
     <div class="sim" id="sim"></div>
+  </section>
+
+  <section class="card" id="screensCard">
+    <div class="head-row"><div><h2>Trading floor screens</h2><p class="sub" id="scrSub">The big screen follows the market the desk is on right now; the three below are this week's main markets. Candles, EMA 50 and 200, supply and demand zones and swing points (HH/HL/LH/LL), as TIIM reads them. Scroll or pinch a chart to look back.</p></div></div>
+    <div class="screens">
+      <div class="scr big"><div class="scr-head" id="scrHead0"></div><div class="scr-chart" id="scrChart0"></div></div>
+      <div class="scr-row">
+        <div class="scr"><div class="scr-head" id="scrHead1"></div><div class="scr-chart" id="scrChart1"></div></div>
+        <div class="scr"><div class="scr-head" id="scrHead2"></div><div class="scr-chart" id="scrChart2"></div></div>
+        <div class="scr"><div class="scr-head" id="scrHead3"></div><div class="scr-chart" id="scrChart3"></div></div>
+      </div>
+    </div>
   </section>
 
   <section class="card">
@@ -181,6 +213,8 @@ button:focus-visible, .desk:focus-visible, select:focus-visible, input:focus-vis
   </section>
 </main>
 <div class="tip" id="tip"></div>
+<script src="/vendor/lightweight-charts.js"></script>
+<script src="/tiimchart.js"></script>
 <script src="/officesim.js"></script>
 <script>
 const $ = id => document.getElementById(id);
@@ -199,10 +233,11 @@ function avatar(id, cls = "") { const a = agent(id); return `<span class="avatar
 function setTheme(t) { if (t) document.documentElement.dataset.theme = t; localStorage.setItem("tiim-theme", t || ""); }
 setTheme(localStorage.getItem("tiim-theme"));
 $("theme").onclick = () => { setTheme(document.documentElement.dataset.theme === "dark" ? "light" :
-  document.documentElement.dataset.theme === "light" ? "dark" : (matchMedia("(prefers-color-scheme: dark)").matches ? "light" : "dark")); sim && sim.refreshColors(); };
+  document.documentElement.dataset.theme === "light" ? "dark" : (matchMedia("(prefers-color-scheme: dark)").matches ? "light" : "dark")); sim && sim.refreshColors(); renderScreens(true); };
 
 async function init() {
-  sim = OfficeSim.create($("sim"), {onSelect: id => select(id)});
+  sim = OfficeSim.create($("sim"), {onSelect: id => select(id),
+    onScreens: () => $("screensCard").scrollIntoView({behavior: "smooth", block: "start"})});
   const modes = await fetch("/api/modes").then(r => r.json()).catch(() => []);
   const list = modes.length ? modes : ["demo"];
   $("mode").innerHTML = list.map(m => `<option>${esc(m)}</option>`).join("");
@@ -210,13 +245,57 @@ async function init() {
   if (params.get("mode") && list.includes(params.get("mode"))) $("mode").value = params.get("mode");
   $("day").value = params.get("day") || localDate();
   selected = params.get("agent");
-  $("mode").onchange = load; $("day").onchange = load;
+  $("mode").onchange = () => { load(); loadScreens(true); }; $("day").onchange = load;
   $("prev").onclick = () => { $("day").value = shiftDay($("day").value, -1); load(); };
   $("next").onclick = () => { $("day").value = shiftDay($("day").value, 1); load(); };
   $("today").onclick = () => { $("day").value = localDate(); load(); };
   $("clearSel").onclick = () => select(null);
   load();
+  loadScreens(true);
 }
+
+// ---- trading floor screens (live, whatever day the office is showing) ----
+const css = name => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+function chartColors() {
+  return {surface: css("--surface"), ink: css("--ink"), ink2: css("--ink-2"), grid: css("--grid"), axis: css("--axis"),
+    up: css("--s3"), down: css("--s8"), ema50: css("--s1"), ema200: css("--s7"), rsi: css("--s4"),
+    demand: css("--s1"), supply: css("--s2"), entry: css("--s1"), good: css("--good"), bad: css("--critical")};
+}
+let screens = null, screenCharts = [], screenKey = "", screenTimer = null;
+async function loadScreens(force) {
+  clearTimeout(screenTimer);
+  screenTimer = setTimeout(() => loadScreens(false), 120000);     // charts move once per 15-minute candle
+  if (!force && document.hidden) return;
+  try {
+    const r = await fetch(`/api/screens?mode=${encodeURIComponent($("mode").value)}`);
+    if (!r.ok) throw new Error(r.status);
+    screens = await r.json();
+  } catch { return; }
+  sim.setScreens(screens);
+  renderScreens(force);
+}
+function renderScreens(force) {
+  if (!screens) return;
+  const list = [screens.now, ...screens.majors];
+  const key = list.map(x => x ? x.symbol + x.view.updated + (x.trades || []).map(t => t.id).join(",") : "-").join("|") + (document.documentElement.dataset.theme || "");
+  if (!force && key === screenKey) return;      // nothing new: keep each chart's zoom and scroll
+  screenKey = key;
+  screenCharts.forEach(c => c && c.destroy()); screenCharts = [];
+  for (let i = 0; i < 4; i++) {
+    const x = list[i], head = $("scrHead" + i), el = $("scrChart" + i);
+    if (!x) { head.innerHTML = `<span class="sym">${i ? "—" : "Waiting"}</span>`; el.innerHTML = `<div class="scr-empty">No chart yet: charts appear after the bot sees the next candle.</div>`; screenCharts.push(null); continue; }
+    const r = x.view.read || {}, bias = (x.view.htf && x.view.htf.bias) || r.bias || "", b = /bull|up/i.test(bias) ? "bull" : /bear|down/i.test(bias) ? "bear" : "";
+    head.innerHTML = `${i === 0 ? `<span class="live">LIVE</span>` : ""}<span class="sym">${esc(x.symbol)}</span><span class="why">${esc(x.why || "")}</span>
+      <span class="read"><span class="bias ${b}">${esc(String(bias || "no bias").toUpperCase())}</span>
+      ${r.trend ? `<span>trend ${esc(r.trend)}</span>` : ""}${r.regime ? `<span>regime: ${esc(r.regime)}</span>` : ""}
+      ${r.rsi != null ? `<span>RSI ${Number(r.rsi).toFixed(0)}</span>` : ""}<span>updated ${hhmm(x.view.updated)}</span></span>`;
+    el.innerHTML = "";
+    try {
+      screenCharts.push(TiimChart.render(el, x.view, {trades: i === 0 ? (x.trades || []) : [], colors: chartColors(), panes: i === 0}));
+    } catch (e) { el.innerHTML = `<div class="scr-empty">Couldn't draw this chart.</div>`; screenCharts.push(null); }
+  }
+}
+document.addEventListener("visibilitychange", () => { if (!document.hidden) loadScreens(false); });
 
 async function load() {
   clearTimeout(timer);
@@ -307,7 +386,7 @@ function renderLog() {
 }
 
 function renderBoard() {
-  const kinds = [["all", "All"], ["debate", "Debates"], ["brief", "Briefs"], ["lab", "Lab"], ["plan", "Plans"], ["standup", "Stand-up"]];
+  const kinds = [["all", "All"], ["debate", "Debates"], ["brief", "Briefs"], ["lab", "Lab"], ["class", "Learning Center"], ["lounge", "Lounge"], ["plan", "Plans"], ["standup", "Stand-up"]];
   $("boardFilter").innerHTML = kinds.map(([k, l]) => `<button class="chip ${boardKind === k ? "on" : ""}" data-k="${k}">${l}</button>`).join("");
   $("boardFilter").querySelectorAll(".chip").forEach(b => b.onclick = () => { boardKind = b.dataset.k; renderBoard(); });
   let threads = data.threads.filter(t => boardKind === "all" || t.kind === boardKind);

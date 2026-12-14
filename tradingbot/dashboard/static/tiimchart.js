@@ -181,13 +181,13 @@
     }
 
     // RSI pane
-    if (view.rsi) {
+    if (view.rsi && opts.panes !== false) {
       const r = line(1, view.rsi, C.rsi, 2, 'RSI 14');
       r.createPriceLine({ price: 70, color: C.axis, lineStyle: 2, lineWidth: 1, axisLabelVisible: false });
       r.createPriceLine({ price: 30, color: C.axis, lineStyle: 2, lineWidth: 1, axisLabelVisible: false });
     }
     // MACD pane
-    if (view.macd_hist) {
+    if (view.macd_hist && opts.panes !== false) {
       const h = chart.addSeries(LW.HistogramSeries, { priceLineVisible: false, lastValueVisible: false, title: 'MACD hist' }, 2);
       h.setData(times.map((t, i) => (view.macd_hist[i] == null ? { time: t }
         : { time: t, value: view.macd_hist[i], color: view.macd_hist[i] >= 0 ? alpha(C.up, 0.8) : alpha(C.down, 0.8) })));

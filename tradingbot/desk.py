@@ -91,10 +91,14 @@ class Verdict:
     brief: dict = field(default_factory=dict)
     calls: int = 0
     at: str = ""
+    memo_at: str = ""                # the Learning Center memo the desk read, if any
 
     def to_dict(self) -> dict:
-        return {"action": self.action, "reason": self.reason, "confidence": self.confidence, "bull": self.bull,
-                "bear": self.bear, "brief": self.brief, "calls": self.calls, "at": self.at}
+        d = {"action": self.action, "reason": self.reason, "confidence": self.confidence, "bull": self.bull,
+             "bear": self.bear, "brief": self.brief, "calls": self.calls, "at": self.at}
+        if self.memo_at:
+            d["memo_at"] = self.memo_at
+        return d
 
 
 @dataclass
@@ -351,13 +355,20 @@ class Desk:
         now = pd.Timestamp(ctx.time)
         brief = self.brief_for(sig.symbol, pd.Timestamp.now(tz="UTC")) or {}
         plan = ((self.j.get(f"plan:{self.s.mode}") or {}).get("markets") or {}).get(sig.symbol)
-        text = dossier(sig, ctx, dec, brief, self._events(now, 6, sig.symbol), plan)
+        from .campus import desk_memo, memo_text, persona_line
+
+        memo = desk_memo(self.j, self.s)
+        text = dossier(sig, ctx, dec, brief, self._events(now, 6, sig.symbol), plan) + memo_text(memo)
+        memo_at = memo["at"] if memo else ""
         calls0 = self.budget.used
-        adv = "You are an advocate on a trading desk. " + PHILOSOPHY + " Argue your side as strongly as the evidence " \
-              "honestly allows, in at most 80 words. Conviction 0-10: 0 = your side has no real case, 10 = overwhelming."
-        bull = self._ask(adv, text + "\n\nYou are the BULL: make the case that price goes UP from here "
+        base = "You are an advocate on a trading desk. " + PHILOSOPHY + " Argue your side as strongly as the evidence " \
+               "honestly allows, in at most 80 words. Conviction 0-10: 0 = your side has no real case, 10 = overwhelming."
+        tone = lambda who: (f" Your personality (tone only, never a reason for your view): {persona_line(self.j, who)}."
+                            if self.s.campus.enabled else "")
+        adv_bull, adv_bear = base + tone("bull"), base + tone("bear")
+        bull = self._ask(adv_bull, text + "\n\nYou are the BULL: make the case that price goes UP from here "
                          "(for a sell setup, that means the trade fails).", CASE_SCHEMA, self.cfg.model_advocate)
-        bear = self._ask(adv, text + "\n\nYou are the BEAR: make the case that price goes DOWN from here "
+        bear = self._ask(adv_bear, text + "\n\nYou are the BEAR: make the case that price goes DOWN from here "
                          "(for a buy setup, that means the trade fails).", CASE_SCHEMA, self.cfg.model_advocate)
         if bull is None or bear is None:
             return Verdict("none", "desk unavailable (Claude call failed or daily budget used up) - TIIM decided alone",
@@ -366,7 +377,7 @@ class Desk:
         bear = {"case": str(bear["case"])[:600], "conviction": _clip(bear["conviction"]), "key_risk": str(bear["key_risk"])[:200]}
         if self.cfg.rebuttal and self.budget.remaining >= 3:
             for me, other, side in ((bull, bear, "BULL"), (bear, bull, "BEAR")):
-                r = self._ask(adv, text + f"\n\nYou are the {side}. Your case: {me['case']}\nThe other side argued: "
+                r = self._ask(adv_bull if side == "BULL" else adv_bear, text + f"\n\nYou are the {side}. Your case: {me['case']}\nThe other side argued: "
                               f"{other['case']}\nReply to their strongest point in at most 50 words, then restate your "
                               "conviction 0-10.", REBUTTAL_SCHEMA, self.cfg.model_advocate)
                 if r:
@@ -383,14 +394,14 @@ class Desk:
             "'skip' (the evidence clearly says this trade is likely to fail now). You cannot change the stop, the target "
             "or raise the risk. Skipping costs TIIM the trade, so skip only for a concrete reason, not general caution. "
             "Give confidence 0-100 and a reason in at most 40 words.")
-        v = self._ask("You are TIIM, the judge and trader of this desk. " + PHILOSOPHY, judge_prompt, VERDICT_SCHEMA,
-                      self.cfg.model_judge)
+        v = self._ask("You are TIIM, the judge and trader of this desk. " + PHILOSOPHY + tone("judge"), judge_prompt,
+                      VERDICT_SCHEMA, self.cfg.model_judge)
         at = pd.Timestamp.now(tz="UTC").isoformat()
         if v is None or v.get("action") not in ("take", "half", "skip"):
             return Verdict("none", "judge unavailable - TIIM decided alone", bull=bull, bear=bear, brief=brief,
-                           calls=self.budget.used - calls0, at=at)
+                           calls=self.budget.used - calls0, at=at, memo_at=memo_at)
         return Verdict(v["action"], str(v["reason"])[:300], _clip(v["confidence"], 0, 100), bull, bear, brief,
-                       self.budget.used - calls0, at)
+                       self.budget.used - calls0, at, memo_at)
 
     # --- scorekeeper -----------------------------------------------------------------------
     def scorecard(self) -> dict:
@@ -428,7 +439,11 @@ def scorecard(j: Journal, s: Settings) -> dict:
     w = [t for t in briefed if t["features"]["brief_agree"] == "with"]
     a = [t for t in briefed if t["features"]["brief_agree"] == "against"]
     wr = lambda ts: sum(1 for t in ts if (t["r_multiple"] or 0) > 0) / len(ts) if ts else 0.0
+    memo_on = [t for t in taken if t["decision"]["desk"].get("memo_at")]
+    memo_off = [t for t in taken if not t["decision"]["desk"].get("memo_at")]
     return {
+        "campus": {"with_memo": len(memo_on), "with_memo_avg_r": round(avg(memo_on), 3),
+                   "without_memo": len(memo_off), "without_memo_avg_r": round(avg(memo_off), 3)},
         "judge": {"vetoes": len(vetoed), "vetoes_saved": saved, "veto_avg_r": round(veto_avg, 3), "taken": len(taken),
                   "taken_avg_r": round(avg(taken), 3), "half": len(half), "half_avg_r": round(avg(half), 3),
                   "full": len(full), "full_avg_r": round(avg(full), 3), "veto_power": veto_power, "text": jt},
@@ -445,6 +460,10 @@ def scorecard_text(card: dict) -> list[str]:
         out.append(f"         half-size calls averaged {jd['half_avg_r']:+.2f}R ({jd['half']}), full-size {jd['full_avg_r']:+.2f}R ({jd['full']})")
     if db["graded"]:
         out.append(f"  Debate: the side arguing harder was right {db['stronger_side_right']} of {db['graded']} times")
+    cp = card.get("campus") or {}
+    if cp.get("with_memo"):
+        out.append(f"  Learning Center: trades taken with a desk memo averaged {cp['with_memo_avg_r']:+.2f}R "
+                   f"({cp['with_memo']}), without one {cp['without_memo_avg_r']:+.2f}R ({cp['without_memo']})")
     if rs["with"] or rs["against"]:
         out.append(f"  Research: trades with the brief won {rs['with_win_rate']:.0%} ({rs['with']}), "
                    f"against it {rs['against_win_rate']:.0%} ({rs['against']})")

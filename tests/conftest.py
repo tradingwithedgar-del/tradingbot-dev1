@@ -8,7 +8,7 @@ import dotenv
 dotenv.load_dotenv = lambda *a, **k: False          # config.py calls this at import time
 
 _PREFIXES = ("TL_", "NEWS_", "DESK_", "LAB_", "BOT_", "AGENT_", "MAX_", "RISK_", "HTF_", "PLAN_", "EXTENSION_",
-             "LIVE_", "ALLOW_", "CLAUDE_", "ANTHROPIC_", "DASHBOARD_", "FINNHUB_")
+             "LIVE_", "ALLOW_", "CLAUDE_", "ANTHROPIC_", "DASHBOARD_", "FINNHUB_", "CAMPUS_")
 for _k in list(os.environ):
     if _k.startswith(_PREFIXES):
         del os.environ[_k]
