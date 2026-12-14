@@ -23,14 +23,16 @@ import pandas as pd
 
 log = logging.getLogger(__name__)
 
-# Only one `claude` process at a time on the whole machine: the news reader, the desk (threads in the
-# agent) and the nightly Strategy Lab (its own process) all take this lock.
-_THREAD_LOCK = threading.Lock()
-
-
+# Only one `claude` process at a time per slot on the whole machine: the news reader, the desk (threads in the
+# agent) and the nightly Strategy Lab (its own process) share the main slot. The Learning Center has its own slot
+# (CAMPUS_OWN_SLOT, default on) so a long study session never makes the desk wait - two processes at most.
 class _CliLock:
+    def __init__(self, name: str = "claude-cli") -> None:
+        self.name = name
+        self._thread_lock = threading.Lock()
+
     def __enter__(self):
-        _THREAD_LOCK.acquire()
+        self._thread_lock.acquire()
         self._fh = None
         try:
             import fcntl
@@ -38,7 +40,7 @@ class _CliLock:
             from .config import DATA_DIR
 
             DATA_DIR.mkdir(parents=True, exist_ok=True)
-            self._fh = open(DATA_DIR / ".claude-cli.lock", "w")
+            self._fh = open(DATA_DIR / f".{self.name}.lock", "w")
             fcntl.flock(self._fh, fcntl.LOCK_EX)
         except (ImportError, OSError):  # pragma: no cover - non-POSIX
             pass
@@ -47,11 +49,15 @@ class _CliLock:
     def __exit__(self, *exc):
         if self._fh is not None:
             self._fh.close()   # releases the flock
-        _THREAD_LOCK.release()
+        self._thread_lock.release()
         return False
 
 
 CLI_LOCK = _CliLock()
+STUDY_LOCK = _CliLock("claude-cli-study")
+
+# Built-in Claude Code tools the study sessions may never use (they only read the web).
+_NO_LOCAL_TOOLS = ["Bash", "Edit", "MultiEdit", "Write", "NotebookEdit", "Read", "Glob", "Grep", "Task", "TodoWrite"]
 
 API_MODELS = {"opus": "claude-opus-5-5", "sonnet": "claude-sonnet-5-5", "haiku": "claude-haiku-5-5"}
 
@@ -61,6 +67,23 @@ def extract_json(text: str) -> dict | None:
         return json.loads(text[text.index("{"): text.rindex("}") + 1])
     except (ValueError, TypeError):
         return None
+
+
+def _last_json(text: str) -> dict | None:
+    """The last complete JSON object in `text` (research replies may have notes before it)."""
+    end = text.rfind("}")
+    while end != -1:
+        start = text.rfind("{", 0, end)
+        while start != -1:
+            try:
+                v = json.loads(text[start:end + 1])
+                if isinstance(v, dict):
+                    return v
+            except ValueError:
+                pass
+            start = text.rfind("{", 0, start)
+        end = text.rfind("}", 0, end)
+    return None
 
 
 class Budget:
@@ -130,6 +153,42 @@ class ApiLLM:
         return Reply(data, "" if data is not None else "reply was not JSON")
 
 
+    def research(self, system: str, prompt: str, model: str, domains: list[str], searches: int = 3,
+                 fetches: int = 3, timeout: int = 420, lock=None) -> Reply:
+        """Like ask, but Claude may search the web and read pages - only on `domains`, at most `searches`
+        searches and `fetches` pages. The reply ends with one JSON object (see the prompt)."""
+        a = self.anthropic
+        tools = []
+        if searches > 0:
+            tools.append({"type": "web_search_20260318", "name": "web_search", "max_uses": searches,
+                          "allowed_domains": domains})
+        if fetches > 0:
+            tools.append({"type": "web_fetch_20260318", "name": "web_fetch", "max_uses": fetches,
+                          "allowed_domains": domains})
+        messages = [{"role": "user", "content": prompt}]
+        try:
+            for _ in range(4):                       # server tools can pause a long turn; resume it
+                r = self.client.beta.messages.create(
+                    model=API_MODELS.get(model, model), max_tokens=16000, system=system, messages=messages,
+                    tools=tools, output_config={"effort": "medium"},
+                    betas=["server-side-fallback-2026-07-01"], fallbacks="default", timeout=timeout,
+                )
+                if r.stop_reason != "pause_turn":
+                    break
+                messages.append({"role": "assistant", "content": r.content})
+        except a.RateLimitError:
+            return Reply(None, "rate limited")
+        except a.APIStatusError as e:
+            return Reply(None, f"API error {e.status_code}")
+        except a.APIConnectionError:
+            return Reply(None, "Claude unreachable")
+        if r.stop_reason in ("refusal", "max_tokens"):
+            return Reply(None, f"stopped: {r.stop_reason}")
+        text = "".join(b.text for b in r.content if b.type == "text")
+        data = _last_json(text)
+        return Reply(data, "" if data is not None else "reply was not JSON")
+
+
 class ClaudeCodeLLM:
     name = "claude-subscription"
 
@@ -142,14 +201,31 @@ class ClaudeCodeLLM:
         cmd = [self.binary, "-p", full, "--output-format", "json", "--max-turns", "1"]
         if model:
             cmd += ["--model", model]
+        return self._run(cmd, timeout, CLI_LOCK)
+
+    def research(self, system: str, prompt: str, model: str, domains: list[str], searches: int = 3,
+                 fetches: int = 3, timeout: int = 420, lock=None) -> Reply:
+        """Claude Code with web search and page reading only, pages limited to `domains`. No local tools."""
+        full = (system + "\n\n" + prompt + f"\n\nYou may use WebSearch at most {searches} times and WebFetch at most "
+                f"{fetches} times, and only read pages on these sites: {', '.join(domains)}. "
+                "Finish with ONLY one JSON object as your final message, no other text.")
+        allowed = (["WebSearch"] if searches > 0 else []) + ([f"WebFetch(domain:{d})" for d in domains] if fetches > 0 else [])
+        cmd = [self.binary, "-p", full, "--output-format", "json", "--max-turns", str(searches + fetches + 2),
+               "--allowedTools", *allowed, "--disallowedTools", *_NO_LOCAL_TOOLS]
+        if model:
+            cmd += ["--model", model]
+        return self._run(cmd, timeout, lock or CLI_LOCK, last=True)
+
+    def _run(self, cmd: list[str], timeout: int, lock, last: bool = False) -> Reply:
         try:
-            with CLI_LOCK, tempfile.TemporaryDirectory() as empty:
+            with lock, tempfile.TemporaryDirectory() as empty:
                 env = dict(os.environ, CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC="1", DISABLE_AUTOUPDATER="1")
                 proc = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout, cwd=empty, env=env)
             envelope = json.loads(proc.stdout or "{}")
             if proc.returncode != 0 or envelope.get("is_error"):
                 return Reply(None, str(envelope.get("result") or proc.stderr or "claude failed")[:200])
-            data = extract_json(str(envelope.get("result", "")))
+            text = str(envelope.get("result", ""))
+            data = _last_json(text) if last else extract_json(text)
             return Reply(data, "" if data is not None else "reply was not JSON")
         except subprocess.TimeoutExpired:
             return Reply(None, "Claude took too long")
