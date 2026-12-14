@@ -28,6 +28,7 @@ BUILTIN_MODULES = [
     "tradingbot.strategies.breakout",
     "tradingbot.strategies.candles",
     "tradingbot.strategies.published",
+    "tradingbot.strategies.intraday",
 ]
 USER_DIR = ROOT / "my_strategies"
 

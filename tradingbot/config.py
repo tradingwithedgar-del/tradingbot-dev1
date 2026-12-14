@@ -61,7 +61,10 @@ class RiskConfig:
     # Correlated markets (e.g. US30/US500/USTECH) move together: at most this many open trades
     # in the same asset class AND direction, so "5 trades" is never really one big bet.
     max_same_group: int = 2
-    daily_loss_limit: float = 0.10      # stop opening trades for the day after -10%
+    # A professional's daily stop: done for the day at -3% (was -10%). DAILY_LOSS_LIMIT=5 sets 5%.
+    daily_loss_limit: float = 0.03
+    # ...and done for the day after this many losing real trades in a row (0 turns it off). LOSS_STREAK_PAUSE=4.
+    loss_streak_pause: int = 3
     max_drawdown_halt: float = 0.30     # full halt at -30% from peak; needs a human `resume`
     # As drawdown grows, risk per trade is scaled down linearly towards min_risk_per_trade.
     # Risk is NEVER scaled up after losses (no martingale).
@@ -180,7 +183,7 @@ class LabConfig:
 # Sites the agents may read in the Learning Center: education, central banks, regulators, research.
 CAMPUS_DOMAINS = ("investopedia.com,babypips.com,cmegroup.com,cboe.com,federalreserve.gov,stlouisfed.org,bis.org,imf.org,"
                   "ecb.europa.eu,bankofengland.co.uk,sec.gov,cftc.gov,bls.gov,nber.org,ssrn.com,arxiv.org,quantpedia.com,"
-                  "corporatefinanceinstitute.com,schwab.com,en.wikipedia.org")
+                  "corporatefinanceinstitute.com,schwab.com,en.wikipedia.org,eia.gov,concretumgroup.com")
 
 
 @dataclass
@@ -261,6 +264,10 @@ class Settings:
             self.risk.min_risk_per_trade = min(self.risk.min_risk_per_trade, self.risk.risk_per_trade)
         if os.getenv("MAX_OPEN_TRADES"):
             self.risk.max_open_trades = int(os.getenv("MAX_OPEN_TRADES"))
+        if os.getenv("DAILY_LOSS_LIMIT"):
+            self.risk.daily_loss_limit = float(os.getenv("DAILY_LOSS_LIMIT")) / 100
+        if os.getenv("LOSS_STREAK_PAUSE"):
+            self.risk.loss_streak_pause = int(os.getenv("LOSS_STREAK_PAUSE"))
         if os.getenv("MAX_OPEN_RISK"):
             self.risk.max_total_open_risk = float(os.getenv("MAX_OPEN_RISK")) / 100
         if os.getenv("MAX_SAME_GROUP"):
