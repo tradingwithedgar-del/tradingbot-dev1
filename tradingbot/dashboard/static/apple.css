@@ -1,0 +1,139 @@
+/* Apple-style layer for the dashboard and the office. Loaded after each page's own <style>, so it only
+   restyles: same markup, same ids, same scripts. Light and dark follow the system or the page's theme toggle. */
+:root {
+  --page: #f5f5f7; --surface: #ffffff; --ink: #1d1d1f; --ink-2: #6e6e73; --muted: #86868b;
+  --grid: rgba(0,0,0,0.06); --axis: rgba(0,0,0,0.14); --ring: rgba(0,0,0,0.06);
+  --floor: #ececf0; --wood: #e3ddd1;
+  --fill: rgba(118,118,128,0.12); --fill-2: rgba(118,118,128,0.08);
+  --accent: #0071e3; --bar: rgba(245,245,247,0.72);
+  --shadow: 0 1px 2px rgba(0,0,0,0.04), 0 8px 24px rgba(0,0,0,0.06);
+  /* Apple system colours for chart series and states */
+  --s1: #007aff; --s2: #ff9500; --s3: #34c759; --s4: #ffcc00; --s5: #ff2d55; --s6: #30b0c7; --s7: #5856d6; --s8: #ff3b30;
+  --good: #34c759; --warning: #ff9f0a; --serious: #ff9500; --critical: #ff3b30; --good-text: #248a3d; --bad-text: #d70015;
+  --div-neg: #ff3b30; --div-mid: #f2f2f7; --div-pos: #007aff;
+  --r-lg: 18px; --r-md: 12px; --r-sm: 8px;
+  --ease: cubic-bezier(.25,.1,.25,1);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --page: #000000; --surface: #1c1c1e; --ink: #f5f5f7; --ink-2: #a1a1a6; --muted: #8e8e93;
+    --grid: rgba(255,255,255,0.08); --axis: rgba(255,255,255,0.16); --ring: rgba(255,255,255,0.08);
+    --floor: #111113; --wood: #26241f;
+    --fill: rgba(118,118,128,0.24); --fill-2: rgba(118,118,128,0.16);
+    --accent: #0a84ff; --bar: rgba(22,22,23,0.72);
+    --shadow: 0 0 0 1px rgba(255,255,255,0.06);
+    --s1: #0a84ff; --s2: #ff9f0a; --s3: #30d158; --s4: #ffd60a; --s5: #ff375f; --s6: #40c8e0; --s7: #5e5ce6; --s8: #ff453a;
+    --good: #30d158; --critical: #ff453a; --good-text: #30d158; --bad-text: #ff6961;
+    --div-neg: #ff453a; --div-mid: #2c2c2e; --div-pos: #0a84ff;
+  }
+}
+:root[data-theme="dark"] {
+  --page: #000000; --surface: #1c1c1e; --ink: #f5f5f7; --ink-2: #a1a1a6; --muted: #8e8e93;
+  --grid: rgba(255,255,255,0.08); --axis: rgba(255,255,255,0.16); --ring: rgba(255,255,255,0.08);
+  --floor: #111113; --wood: #26241f;
+  --fill: rgba(118,118,128,0.24); --fill-2: rgba(118,118,128,0.16);
+  --accent: #0a84ff; --bar: rgba(22,22,23,0.72);
+  --shadow: 0 0 0 1px rgba(255,255,255,0.06);
+  --s1: #0a84ff; --s2: #ff9f0a; --s3: #30d158; --s4: #ffd60a; --s5: #ff375f; --s6: #40c8e0; --s7: #5e5ce6; --s8: #ff453a;
+  --good: #30d158; --critical: #ff453a; --good-text: #30d158; --bad-text: #ff6961;
+  --div-neg: #ff453a; --div-mid: #2c2c2e; --div-pos: #0a84ff;
+}
+
+/* ---- type ---- */
+html { -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; scroll-behavior: smooth; }
+body {
+  font: 15px/1.47 -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", system-ui, sans-serif;
+  letter-spacing: -0.01em; background: var(--page); color: var(--ink);
+}
+h1, h2, h3, .sim-time, .tile .v {
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Helvetica Neue", system-ui, sans-serif;
+}
+h1 { font-size: 28px; font-weight: 700; letter-spacing: -0.025em; line-height: 1.1; }
+h2 { font-size: 21px; font-weight: 600; letter-spacing: -0.02em; margin-bottom: 2px; }
+.sub { font-size: 14px; color: var(--ink-2); text-wrap: pretty; }
+table, .tile .v, .sim-time, .ts, .time, .t { font-variant-numeric: tabular-nums; }
+
+/* ---- frosted header bar ---- */
+body > header {
+  position: sticky; top: 0; z-index: 20; padding: 14px 32px;
+  background: var(--bar); backdrop-filter: saturate(180%) blur(20px); -webkit-backdrop-filter: saturate(180%) blur(20px);
+  border-bottom: 1px solid var(--ring); margin-bottom: 24px;
+}
+
+/* ---- layout ---- */
+main { max-width: 1440px; margin: 0 auto; padding: 0 32px 56px; gap: 20px; }
+@media (max-width: 1000px) { main, body > header { padding-left: 16px; padding-right: 16px; } }
+
+/* ---- cards: no borders, soft shadow, large radius ---- */
+.card { border: 0; border-radius: var(--r-lg); padding: 24px; background: var(--surface); box-shadow: var(--shadow); }
+.tile { border: 0; border-radius: var(--r-md); background: var(--surface); box-shadow: var(--shadow); padding: 16px 18px; }
+.tile .k { font-size: 13px; font-weight: 500; color: var(--ink-2); }
+.tile .v { font-size: 28px; font-weight: 600; letter-spacing: -0.02em; margin-top: 4px; }
+.tile .d { font-size: 12px; }
+.alert { border: 0; border-radius: var(--r-md); box-shadow: var(--shadow);
+  background: color-mix(in srgb, var(--critical) 10%, var(--surface)); padding: 14px 18px; }
+.why .box, .sim-who, .thread, .scr { border: 0; border-radius: var(--r-md); background: var(--fill-2); }
+.scr { background: var(--surface); box-shadow: var(--shadow); }
+.scr-head, .thread > .th-head { background: transparent; border-bottom: 1px solid var(--grid); }
+.sim-stage { border: 0; border-radius: var(--r-md); }
+
+/* ---- controls: pill buttons, filled selects, segmented controls ---- */
+select, button, input {
+  font: inherit; font-size: 14px; border: 0; border-radius: 980px; padding: 7px 14px;
+  background: var(--fill); color: var(--ink); transition: background .2s var(--ease), transform .15s var(--ease), opacity .2s;
+}
+select { padding-right: 30px; appearance: none; -webkit-appearance: none;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%2386868b' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  background-repeat: no-repeat; background-position: right 12px center; }
+input[type="date"] { border-radius: var(--r-sm); }
+button:hover, select:hover { background-color: color-mix(in srgb, var(--fill) 100%, var(--ink) 6%); }
+button:active { transform: scale(0.97); }
+button:focus-visible, select:focus-visible, input:focus-visible, .desk:focus-visible, .chip:focus-visible {
+  outline: 3px solid color-mix(in srgb, var(--accent) 45%, transparent); outline-offset: 2px; }
+label { font-size: 13px; color: var(--ink-2); }
+
+/* segmented controls (dashboard tabs, office speed buttons) */
+.tabs, .sim-speeds { display: inline-flex; gap: 2px; padding: 2px; border: 0; border-radius: 9px; background: var(--fill); overflow: visible; }
+.tab, .sim-speeds button { border: 0; margin: 0; border-radius: 7px !important; background: transparent; color: var(--ink); padding: 5px 14px; font-size: 13px; }
+.tab.on, .sim-speeds button.on, .sim .sim-speeds button.on {
+  background: var(--surface); color: var(--ink); font-weight: 600; box-shadow: 0 1px 3px rgba(0,0,0,0.12), 0 0 0 .5px rgba(0,0,0,0.04); }
+.sim button.on { background: var(--accent); color: #fff; }
+.sim-speeds button.on { background: var(--surface); color: var(--ink); }
+
+/* chips and pills */
+.chip { border: 0; background: var(--fill); padding: 5px 12px; font-size: 13px; transition: background .2s var(--ease); }
+.chip.on { background: var(--ink); color: var(--page); }
+.pill, .badge, .sim-mode, .verdict { border: 0; background: var(--fill); }
+.verdict.take, .pill.take { background: color-mix(in srgb, var(--good) 16%, transparent); }
+.verdict.skip, .pill.skip { background: color-mix(in srgb, var(--critical) 14%, transparent); }
+.sim-mode.live { background: var(--critical); color: #fff; }
+.tag { border-radius: 6px; background: var(--fill); }
+
+/* small-caps labels become quiet sentence-case labels */
+h3.mini, .why h3, .events .kind, .verdict { text-transform: none; letter-spacing: 0; font-weight: 600; }
+h3.mini, .why h3 { font-size: 13px; color: var(--ink-2); }
+
+/* ---- tables and lists: hairlines, roomy rows ---- */
+th, td { padding: 10px 12px; border-bottom: 1px solid var(--grid); }
+th { font-size: 12px; font-weight: 600; color: var(--ink-2); background: var(--surface); }
+tr.click { transition: background .15s var(--ease); }
+tr.click:hover { background: var(--fill-2); }
+.events li, .task, .sim-chatter li, .sim-who li { border-color: var(--grid); }
+.task { border-radius: var(--r-sm); transition: background .15s var(--ease); }
+.task:hover { background: var(--fill-2); }
+.tip { border: 0; border-radius: var(--r-md); box-shadow: 0 10px 40px rgba(0,0,0,0.18);
+  background: var(--bar); backdrop-filter: saturate(180%) blur(20px); -webkit-backdrop-filter: saturate(180%) blur(20px); }
+.heat .cell { border-radius: 6px; }
+.sim-range { accent-color: var(--accent); }
+
+/* ---- scrollbars ---- */
+* { scrollbar-width: thin; scrollbar-color: var(--axis) transparent; }
+
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition: none !important; scroll-behavior: auto !important; } }
+
+/* links read as Apple's blue text links */
+body > header a, .card a { color: var(--accent); text-decoration: none; font-size: 14px; }
+body > header a:hover, .card a:hover { text-decoration: underline; }
+
+/* tiles inside a card are grouped content, not floating cards */
+.card .tile { box-shadow: none; background: var(--fill-2); }

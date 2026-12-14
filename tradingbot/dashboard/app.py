@@ -103,6 +103,7 @@ def create_app(db_path: str | Path | None = None) -> FastAPI:
         # Stamp our own scripts with their file time, so a deploy is never hidden behind a CDN's cached copy.
         for js in ("officesim.js", "tiimchart.js"):
             html = html.replace(f'src="/{js}"', f'src="/{js}?v={int((STATIC / js).stat().st_mtime)}"')
+        html = html.replace('href="/apple.css"', f'href="/apple.css?v={int((STATIC / "apple.css").stat().st_mtime)}"')
         return Response(html.replace("TIIM", name) if name != "TIIM" else html, media_type="text/html")
 
     # DASHBOARD_HOME=office makes the trading desk office the front page (e.g. on your own domain).
@@ -135,6 +136,10 @@ def create_app(db_path: str | Path | None = None) -> FastAPI:
     @app.get("/officesim.js")
     def officesim_js():
         return FileResponse(STATIC / "officesim.js", media_type="text/javascript")
+
+    @app.get("/apple.css")
+    def apple_css():
+        return FileResponse(STATIC / "apple.css", media_type="text/css")
 
     @app.get("/tiimchart.js")
     def tiimchart_js():
