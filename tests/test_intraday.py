@@ -114,3 +114,12 @@ def test_three_real_losses_in_a_row_end_the_day(tmp_path, monkeypatch):
     assert s.risk.daily_loss_limit == 0.03 and s.risk.loss_streak_pause == 3
     monkeypatch.setenv("DAILY_LOSS_LIMIT", "5")
     assert Settings().risk.daily_loss_limit == 0.05
+
+
+def test_pages_stamp_scripts_so_a_cdn_cannot_serve_old_ones(tmp_path):
+    from fastapi.testclient import TestClient
+
+    from tradingbot.dashboard.app import create_app
+
+    html = TestClient(create_app(tmp_path / "x.db")).get("/office").text
+    assert 'src="/officesim.js?v=' in html and 'src="/tiimchart.js?v=' in html
