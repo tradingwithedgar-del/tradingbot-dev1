@@ -100,6 +100,9 @@ def create_app(db_path: str | Path | None = None) -> FastAPI:
 
     def page(file: str) -> Response:
         html = (STATIC / file).read_text(encoding="utf-8")
+        # Stamp our own scripts with their file time, so a deploy is never hidden behind a CDN's cached copy.
+        for js in ("officesim.js", "tiimchart.js"):
+            html = html.replace(f'src="/{js}"', f'src="/{js}?v={int((STATIC / js).stat().st_mtime)}"')
         return Response(html.replace("TIIM", name) if name != "TIIM" else html, media_type="text/html")
 
     # DASHBOARD_HOME=office makes the trading desk office the front page (e.g. on your own domain).
