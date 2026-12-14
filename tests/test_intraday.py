@@ -120,6 +120,8 @@ def test_pages_stamp_scripts_so_a_cdn_cannot_serve_old_ones(tmp_path):
     from fastapi.testclient import TestClient
 
     from tradingbot.dashboard.app import create_app
+    from tradingbot.journal import Journal
 
+    Journal(tmp_path / "x.db", mode="demo").conn.close()
     html = TestClient(create_app(tmp_path / "x.db")).get("/office").text
     assert 'src="/officesim.js?v=' in html and 'src="/tiimchart.js?v=' in html
