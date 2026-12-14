@@ -124,4 +124,4 @@ def test_pages_stamp_scripts_so_a_cdn_cannot_serve_old_ones(tmp_path):
 
     Journal(tmp_path / "x.db", mode="demo").conn.close()
     html = TestClient(create_app(tmp_path / "x.db")).get("/office").text
-    assert 'src="/officesim.js?v=' in html and 'src="/tiimchart.js?v=' in html
+    assert 'src="/officesim.js?v=' in html and 'src="/tiimchart.js?v=' in html and 'href="/apple.css?v=' in html
