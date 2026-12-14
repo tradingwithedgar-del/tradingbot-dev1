@@ -35,7 +35,10 @@ CALLS_FULL, CALLS_SHORT = 5, 3     # with / without the rebuttal round
 PHILOSOPHY = ("TIIM trades price action first, top-down: the Monthly, Weekly, Daily and 4H structure and zones "
               "decide the direction, the 15-minute chart only times the entry. It reads supply/demand zones, divergences "
               "and market structure (HH/HL, LH/LL). Fundamentals and news only reinforce or warn; they never create a trade on their own. "
-              "Every trade has its stop decided before entry: 'how much am I willing to lose to be wrong'.")
+              "Every trade has its stop decided before entry: 'how much am I willing to lose to be wrong'. "
+              "Judge like a professional day trader with over ten years of consistent profits: capital comes first, "
+              "only A+ setups with a measured edge are worth real money, passing is a position, and a setup that "
+              "needs a story to work is not an A+ setup.")
 
 # --- schemas --------------------------------------------------------------------------------
 BRIEF_SCHEMA = {

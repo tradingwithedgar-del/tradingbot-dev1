@@ -117,6 +117,19 @@ class Agent:
             self.j.set(f"day:{self.j.mode}", d)
         return float(d["equity"])
 
+    def _loss_streak_today(self) -> int:
+        """Losing real trades in a row, counting back from the latest one closed today."""
+        today = self.now()[:10]
+        done = self.j.trades("mode=? AND shadow=0 AND status='closed' AND closed_at >= ?", (self.j.mode, today),
+                             order="closed_at DESC", limit=20)
+        n = 0
+        for t in done:
+            if (t.get("r_multiple") or 0) < 0:
+                n += 1
+            else:
+                break
+        return n
+
     # --- main cycle -------------------------------------------------------------
     def _news_state(self, symbol: str, now: pd.Timestamp) -> dict:
         if not self.news:
@@ -794,6 +807,9 @@ class Agent:
         limit = self.risk.check_limits(equity, peak, self._day_start(equity), open_risk, len(open_real))
         if limit:
             return limit
+        streak = self._loss_streak_today()
+        if self.s.risk.loss_streak_pause and streak >= self.s.risk.loss_streak_pause:
+            return f"{streak} losing real trades in a row today: done for the day (a pro walks away; virtual trades continue)"
         group = asset_class(sig.symbol)
         same = sum(1 for t in open_real if t["side"] == sig.side and asset_class(t["symbol"]) == group)
         if same >= self.s.risk.max_same_group:

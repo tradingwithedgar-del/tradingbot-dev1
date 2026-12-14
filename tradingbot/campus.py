@@ -77,6 +77,12 @@ PERSONAS = {
     "scorekeeper": {"traits": "honest, numerical, quietly funny", "interests": ["baseball statistics", "puzzles"]},
     "lab": {"traits": "inventive, restless, tinkerer", "interests": ["robotics", "science fiction"]},
 }
+# The lens every agent studies and teaches through.
+PRO_LENS = ("Think like a professional day trader with more than ten years of consistent profits, mostly in index "
+            "futures, commodities and crypto: protect capital first; trade only A+ setups with a measured edge; size "
+            "by risk, never by conviction; take small losses fast; stay out of chop and the minutes around big "
+            "news; trade the most liquid hours; keep the same process every day and review every trade. Distrust "
+            "any idea that hasn't survived trading costs and out-of-sample testing.")
 MOODS = ["focused", "upbeat", "calm", "tired", "frustrated", "curious", "determined", "relaxed"]
 
 NOTE_SCHEMA = {
@@ -303,12 +309,13 @@ class Campus:
         system = (f"You are the {role} on {self.name}'s trading desk, in the desk's Learning Center. Your field: {field}. "
                   f"Your personality: {persona_line(self.j, agent)}. You study to make the desk better at trading. "
                   "Prefer solid, well-sourced material (education sites, central banks, regulators, research papers) "
-                  "over opinions, and be honest about how strong the evidence is.")
+                  "over opinions, and be honest about how strong the evidence is. " + PRO_LENS)
         prompt = (
             f"The team's situation: {team_situation(self.j, self.s.mode)} The account is far below where it started "
             "and the whole desk has to work together to turn this around.\n"
             f"Topics you already studied (pick something new): {json.dumps(past) if past else 'none yet'}.\n"
-            "Study ONE concrete topic in your field that could help the desk trade better. Read what you need, then "
+            "Markets in order of priority: indices, commodities (gold, oil) and crypto first; stocks and forex only "
+            "occasionally. Study ONE concrete topic in your field that could help the desk trade better. Read what you need, then "
             "write your note: topic (a few words), summary (at most 120 words, in your own words), takeaways (2-4 "
             "short points), apply (one or two sentences: exactly how this should change how the desk works or "
             "decides; it can't change the risk limits) and sources (title and URL of the pages you actually read).\n"
@@ -379,7 +386,7 @@ class Campus:
             return None
         r = self.llm.ask(
             f"You are {self.name}, head trader of this desk, running the {w['session']} session-open briefing. "
-            f"Your personality: {persona_line(self.j, 'judge')}.",
+            f"Your personality: {persona_line(self.j, 'judge')}. " + PRO_LENS,
             f"The team's situation: {team_situation(self.j, self.s.mode)}\nWhat the agents learned since the last "
             f"briefing:\n{lines}\n\nWrite the desk memo for this session: at most 90 words on what the desk will do "
             "differently or watch for, based only on what was learned and the situation. Then 'watch': 1-4 short, "
@@ -407,7 +414,7 @@ class Campus:
         menu = {k: {p: [lo, hi] for p, (lo, hi, _) in v.items()} for k, v in CONDITIONS.items() if k in LAB_CONDITIONS}
         r = self.llm.ask(
             "You are the Strategy Lab on a trading desk: you turn what the team learned into testable rules. "
-            "Be concrete and stay inside the menu.",
+            "Be concrete and stay inside the menu. " + PRO_LENS,
             f"What the agents learned:\n{lines}\n\nTurn the ideas that can be tested on price data into 1-3 entry "
             "rules for 15-minute charts. Each rule is 2-4 conditions that must all be true on the same candle (written "
             "for a long; shorts are mirrored), a stop in ATR (0.6-3), a target in R (0.3-3) and an optional time stop "
