@@ -11,6 +11,7 @@ from collections import Counter
 
 import pandas as pd
 
+from .news.assets import asset_class
 from .journal import Journal
 
 # Desk layout: id, name, role, what it runs on, seat colour (dashboard palette slot)
@@ -365,7 +366,9 @@ def campus_day(j: Journal, start: pd.Timestamp, end: pd.Timestamp) -> dict:
             "notes": [{k: n.get(k) for k in ("agent", "session", "at", "topic", "summary", "apply", "sources")} for n in notes]}
 
 
-MAJORS_FALLBACK = ["US500", "USTECH", "XAUUSD", "US30", "BTCUSD", "EURUSD"]
+MAJORS_FALLBACK = ["US500", "USTECH", "XAUUSD", "US30", "XTIUSD", "BTCUSD", "ETHUSD", "EURUSD"]
+# The three big screens: the desk's focus is indices, commodities and crypto, so one screen each.
+SCREEN_GROUPS = (("index",), ("gold", "metal", "oil", "gas"), ("crypto",))
 
 
 def screens(j: Journal, mode: str) -> dict:
@@ -400,5 +403,11 @@ def screens(j: Journal, mode: str) -> dict:
             majors.append({"symbol": sym, "why": "major market"})
     if now is None:
         now = dict(majors[0], why="most watched this week") if majors else None
-    majors = [m for m in majors if not now or m["symbol"] != now["symbol"]][:3]
+    pool = [m for m in majors if not now or m["symbol"] != now["symbol"]]
+    picked = []
+    for group in SCREEN_GROUPS:                    # best-ranked index, commodity and crypto, in that order
+        m = next((m for m in pool if asset_class(m["symbol"]) in group and m not in picked), None)
+        if m:
+            picked.append(m)
+    majors = (picked + [m for m in pool if m not in picked])[:3]
     return {"now": now, "majors": majors}
