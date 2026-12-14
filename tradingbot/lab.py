@@ -288,7 +288,7 @@ def claude_ideas(llm, budget, n: int, near_misses: list[dict], cfg: LabConfig, m
 
 # --- the nightly run ------------------------------------------------------------------------
 def run_lab(data: dict[str, pd.DataFrame], cfg: LabConfig, existing: dict, seed: int | None = None,
-            llm=None, budget=None, model: str = "sonnet", default_rr: float = 3.0) -> dict:
+            llm=None, budget=None, model: str = "sonnet", default_rr: float = 3.0, queued: list[dict] | None = None) -> dict:
     """Search, test and gate. `existing` is the learner population (to re-check lab strategies).
     Returns the report the agent merges: approved genomes, withdrawn ids, and what was tried."""
     rng = random.Random(seed)
@@ -314,6 +314,12 @@ def run_lab(data: dict[str, pd.DataFrame], cfg: LabConfig, existing: dict, seed:
         enough = r["in_sample"]["trades"] >= cfg.min_trades
         return (enough, r["in_sample"]["win_rate"] if enough else r["in_sample"]["trades"], r["in_sample"]["total_r"])
 
+    # Rules the agents wrote from what they learned in the Learning Center are tested first.
+    for q in queued or []:
+        try:
+            test(Genome.from_json(q["genome"]), "learning center")
+        except (KeyError, TypeError, ValueError):
+            continue
     budget_n = max(10, cfg.candidates_per_night)
     for _ in range(budget_n * 2 // 3):
         test(random_idea(rng), "random")
@@ -351,6 +357,8 @@ def run_lab(data: dict[str, pd.DataFrame], cfg: LabConfig, existing: dict, seed:
         "symbols": sorted(frames), "bars": {s: len(f.c) for s, f in frames.items()},
         "gate": {"min_win_rate": cfg.min_win_rate, "min_trades": cfg.min_trades, "require_profit": cfg.require_profit},
         "tested": len(tested), "passed": sum(1 for r in tested if r["passed"]), "claude_ideas": len(ideas),
+        "learning_center": [{k: r[k] for k in ("gid", "description", "passed", "why", "in_sample", "unseen")}
+                            for r in tested if r["origin"] == "learning center"],
         "approved": approved, "withdrawn": withdrawn,
         "best": [{k: r[k] for k in ("gid", "description", "origin", "passed", "why", "in_sample", "unseen")} for r in best],
     }
@@ -374,9 +382,15 @@ def run_nightly(settings, journal, broker, llm=None) -> dict:
             log.warning("lab: no history for %s: %s", sym, e)
     population = (journal.get(f"learner:{journal.mode}") or {}).get("population", {})
     budget = Budget(journal, 2 if settings.lab.claude_ideas else 0, key="lab") if llm else None
+    queued = journal.get("campus:lab_queue") or []
     report = run_lab(data, settings.lab, population, llm=llm, budget=budget, model=settings.desk.model_research,
-                     default_rr=settings.risk.reward_multiple)
+                     default_rr=settings.risk.reward_multiple, queued=queued)
+    journal.set("campus:lab_queue", [])
     journal.set("lab:report", report)
+    lc = report.get("learning_center") or []
+    if lc:
+        journal.event("lab", f"Strategy Lab backtested {len(lc)} rule{'s' if len(lc) != 1 else ''} from the Learning Center: "
+                             + "; ".join(f"{r['description'][:60]} -> {'passed' if r['passed'] else r['why'][:50]}" for r in lc))
     journal.event("lab", f"Strategy Lab tested {report['tested']} ideas on {len(data)} markets: {report['passed']} passed "
                          f"the gate, {len(report['approved'])} added, {len(report['withdrawn'])} withdrawn")
     return report   # the running agent merges it (Learner.merge_lab)

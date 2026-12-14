@@ -6,6 +6,7 @@ report), so nothing here changes how TIIM trades. Each journal entry is routed t
 from __future__ import annotations
 
 import json
+import re
 from collections import Counter
 
 import pandas as pd
@@ -54,8 +55,24 @@ def _task(agent: str, ts, title: str, detail: str = "", level: str = "info", **e
             "level": level, **extra}
 
 
+CAMPUS_KINDS = ("study", "teach", "lounge", "campus")
+
+
+def _data(e: dict) -> dict:
+    d = e.get("data")
+    if isinstance(d, str):
+        try:
+            d = json.loads(d)
+        except ValueError:
+            d = None
+    return d if isinstance(d, dict) else {}
+
+
 def _route_event(e: dict) -> str:
     kind, msg = e.get("kind") or "", e.get("message") or ""
+    if kind in CAMPUS_KINDS:
+        who = _data(e).get("agent")
+        return who if who in AGENT_IDS else "judge"
     if kind == "desk":
         return "research" if msg.startswith("Research brief") else "judge"
     if kind == "trade":
@@ -202,7 +219,12 @@ def office_day(j: Journal, mode: str, day: str | None = None, tz_minutes: int = 
             continue
         if e["kind"] in ("win", "loss", "breakeven", "shadow"):
             continue
-        tasks.append(_task(_route_event(e), t, _event_title(e), e["message"], _event_level(e), kind=e["kind"]))
+        extra = {}
+        if e["kind"] in CAMPUS_KINDS:
+            ed = _data(e)
+            extra = {k: ed[k] for k in ("session", "phase", "activity", "mood", "note_id") if ed.get(k)}
+        tasks.append(_task(_route_event(e), t, _event_title(e, 160 if e["kind"] in CAMPUS_KINDS else 110), e["message"],
+                           _event_level(e), kind=e["kind"], **extra))
 
     trades = j.trades("mode = ? AND ((opened_at >= ? AND opened_at < ?) OR (closed_at >= ? AND closed_at < ?))",
                       (mode, lo, hi + "~", lo, hi + "~"), order="id")
@@ -227,6 +249,7 @@ def office_day(j: Journal, mode: str, day: str | None = None, tz_minutes: int = 
         elif task.get("kind") == "plan" and "Weekly briefing" in task["detail"]:
             threads.append({"id": f"plan-{task['ts']}", "kind": "plan", "title": "Weekly plan briefing", "ts": task["ts"],
                             "posts": [{"agent": "judge", "text": task["detail"], "ts": task["ts"]}]})
+    threads.extend(_campus_threads(tasks, start))
     brief = j.get("desk:brief") or {}
     bt = _ts(brief.get("at"))
     if bt is not None and start <= bt < end:   # the latest brief carries per-market detail; enrich its post
@@ -260,6 +283,7 @@ def office_day(j: Journal, mode: str, day: str | None = None, tz_minutes: int = 
 
     return {"day": d.strftime("%Y-%m-%d"), "is_today": d == local_today, "start": start.isoformat(), "end": end.isoformat(),
             "now": now.isoformat(), "agents": agents, "tasks": tasks, "threads": threads,
+            "campus": campus_day(j, start, end), "screens": screens(j, mode),
             "history": office_history(j, mode, d, offset, history_days)}
 
 
@@ -277,17 +301,17 @@ def office_history(j: Journal, mode: str, day: pd.Timestamp, offset: pd.Timedelt
         return (t + offset).strftime("%Y-%m-%d")
 
     with j._lock:
-        rows = j.conn.execute("SELECT ts, kind, message FROM events WHERE mode = ? AND ts >= ? AND ts < ?",
+        rows = j.conn.execute("SELECT ts, kind, message, data FROM events WHERE mode = ? AND ts >= ? AND ts < ?",
                               (mode, lo, hi)).fetchall()
         trows = j.conn.execute("SELECT opened_at, closed_at, shadow, decision FROM trades WHERE mode = ? AND "
                                "((opened_at >= ? AND opened_at < ?) OR (closed_at >= ? AND closed_at < ?))",
                                (mode, lo, hi, lo, hi)).fetchall()
-    for ts, kind, msg in rows:
+    for ts, kind, msg, data in rows:
         b = bucket(ts)
         if b is None or kind in ("trade", "desk", "win", "loss", "breakeven", "shadow") and not \
                 (msg or "").startswith(("Research brief", "Claude usage")):
             continue
-        out[b][_route_event({"kind": kind, "message": msg})] += 1
+        out[b][_route_event({"kind": kind, "message": msg, "data": data})] += 1
     for opened, closed, shadow, decision in trows:
         b = bucket(opened)
         if b:
@@ -303,3 +327,78 @@ def office_history(j: Journal, mode: str, day: pd.Timestamp, offset: pd.Timedelt
         if b:
             out[b]["scorekeeper"] += 1
     return [{"day": k, "counts": dict(v)} for k, v in sorted(out.items())]
+
+
+# --- Learning Center, Lounge and the trading-floor screens ----------------------------------------------
+def _campus_threads(tasks: list[dict], start: pd.Timestamp) -> list[dict]:
+    """Board posts: each study hour's notes, each session-open briefing, and the day's lounge talk."""
+    groups: dict[str, dict] = {}
+    for t in tasks:
+        kind = t.get("kind")
+        if kind == "study" and t.get("phase") == "note":
+            key, title, tk = f"class-{t.get('session')}", f"Learning Center: {t.get('session')} study hour", "class"
+        elif kind == "teach":
+            key, title, tk = f"teach-{t.get('session') or 'open'}", f"{t.get('session') or 'Session'} open briefing", "class"
+        elif kind == "lounge":
+            key, title, tk = "lounge", "Lounge", "lounge"
+        else:
+            continue
+        th = groups.setdefault(key, {"id": f"{key}-{start:%Y%m%d}", "kind": tk, "title": title, "ts": t["ts"], "posts": []})
+        th["posts"].append({"agent": t["agent"], "text": t["detail"], "ts": t["ts"]})
+        th["ts"] = max(th["ts"] or "", t["ts"] or "")
+    return list(groups.values())
+
+
+def campus_day(j: Journal, start: pd.Timestamp, end: pd.Timestamp) -> dict:
+    """The day's study hours and briefings, lounge breaks, each agent's persona, the latest memo and notes."""
+    from .campus import AGENT_IDS as CAMPUS_AGENTS, lounge_breaks, persona, session_windows
+    from .config import Settings
+
+    cfg = Settings().campus
+    iso = lambda w: dict(w, start=w["start"].isoformat(), end=w["end"].isoformat())
+    windows = [iso(w) for w in session_windows(start, end, cfg)]
+    days = {start.strftime("%Y-%m-%d"), (end - pd.Timedelta(seconds=1)).strftime("%Y-%m-%d")}
+    lounge = [iso(b) for dd in sorted(days) for b in lounge_breaks(dd, cfg) if b["start"] < end and b["end"] > start]
+    notes = (j.get("campus:notes") or [])[-12:]
+    return {"enabled": cfg.enabled, "windows": windows, "lounge": lounge,
+            "personas": {a: persona(j, a) for a in CAMPUS_AGENTS}, "memo": j.get("campus:memo"),
+            "notes": [{k: n.get(k) for k in ("agent", "session", "at", "topic", "summary", "apply", "sources")} for n in notes]}
+
+
+MAJORS_FALLBACK = ["US500", "USTECH", "XAUUSD", "US30", "BTCUSD", "EURUSD"]
+
+
+def screens(j: Journal, mode: str) -> dict:
+    """Which charts the trading floor's screens show: the market the desk is trading or watching right now,
+    and the three markets of most interest this week (the weekly plan's top priorities)."""
+    with j._lock:
+        have = [r[0].split(":", 2)[2] for r in
+                j.conn.execute("SELECT key FROM kv WHERE key LIKE ?", (f"view:{mode}:%",)).fetchall()]
+    if not have:
+        return {"now": None, "majors": []}
+    avail = set(have)
+    now = None
+    for where, why in (("status='open' AND shadow=0", "real trade open"), ("status='open' AND shadow=1", "virtual trade open"),
+                       ("1=1", "latest setup")):
+        t = j.trades(f"mode=? AND {where}", (mode,), order="id DESC", limit=1)
+        if t and t[0]["symbol"] in avail:
+            now = {"symbol": t[0]["symbol"], "why": f"{why}: {t[0]['side']} ({t[0]['strategy']})"}
+            break
+    book = j.get(f"plan:{mode}") or {}
+    ranked = []
+    notes = book.get("notes") or {}
+    for sym, p in (book.get("markets") or {}).items():
+        if sym not in avail:
+            continue
+        m = re.match(r"\(priority (\d)\)", notes.get(sym, ""))
+        ranked.append((int(m.group(1)) if m else 2, -abs(p.get("score") or 0), sym,
+                       (p.get("summary") or "").strip()[:120]))
+    ranked.sort()
+    majors = [{"symbol": sym, "why": why or "top of this week's plan"} for _, _, sym, why in ranked]
+    for sym in MAJORS_FALLBACK + have:
+        if sym in avail and all(m["symbol"] != sym for m in majors):
+            majors.append({"symbol": sym, "why": "major market"})
+    if now is None:
+        now = dict(majors[0], why="most watched this week") if majors else None
+    majors = [m for m in majors if not now or m["symbol"] != now["symbol"]][:3]
+    return {"now": now, "majors": majors}

@@ -51,7 +51,7 @@ PLAN_BATCH = 25                # markets planned per cycle at the start of a wee
 
 class Agent:
     def __init__(self, settings: Settings, broker: Broker, journal: Journal, rng: random.Random | None = None,
-                 news=None, earnings=None, desk=None) -> None:
+                 news=None, earnings=None, desk=None, campus=None) -> None:
         self.s = settings
         self.broker = broker
         self.j = journal
@@ -61,6 +61,7 @@ class Agent:
         self.news = news                      # NewsMonitor, or None (backtests)
         self.earnings = earnings              # EarningsDesk, or None
         self.desk = desk                      # trading desk (Claude agents), or None
+        self.campus = campus                  # Learning Center + Lounge (campus.py), or None (backtests)
         self._snap: dict[str, dict] = {}      # per-market snapshot for the Research Analyst
         self._lab_seen = ""
         self._started = pd.Timestamp.now(tz="UTC")
@@ -209,6 +210,11 @@ class Agent:
         if self.desk and (len(self._snap) >= len(self.s.symbols)
                           or pd.Timestamp.now(tz="UTC") - self._started > pd.Timedelta(minutes=30)):
             self.desk.research_tick(now_ts, self._snap)
+        if self.campus and live_clock:
+            try:
+                self.campus.tick(pd.Timestamp.now(tz="UTC"))
+            except Exception:
+                log.exception("campus tick failed")
         if self.news and live_clock:
             self._fast_news_pass(now_ts)
 

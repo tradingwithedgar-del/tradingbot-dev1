@@ -3,7 +3,7 @@
    results on the scoreboard. All art is drawn here in code. */
 (function () {
 "use strict";
-const TW = 64, TH = 32, ZH = 34, W = 18, D = 13, WALL = 3.3, WALK = 2.6;
+const TW = 64, TH = 32, ZH = 34, W = 18, D = 21, FLOOR = 13, WALL = 3.3, WALK = 2.6;   // y < FLOOR: trading floor
 const iso = (x, y, z = 0) => [(x - y) * TW / 2, (x + y) * TH / 2 - z * ZH];
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const css = name => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
@@ -92,14 +92,36 @@ const SPOTS = {
   scoreboard: {x: 0.95, y: 3.3, fx: -1, fy: 0, label: "Updating the scoreboard"},
   coffee: {x: 16.6, y: 1.5, fx: 0, fy: -1, label: "Getting coffee"},
   cooler: {x: 1.3, y: 12.35, fx: -1, fy: 0, label: "At the water cooler"},
-  window: {x: 6, y: 0.95, fx: 0, fy: -1, label: "Looking out the window"},
-  window2: {x: 2.4, y: 0.95, fx: 0, fy: -1, label: "Looking out the window"},
+  window: {x: 6, y: 0.95, fx: 0, fy: -1, label: "Watching the market screens"},
+  window2: {x: 2.4, y: 0.95, fx: 0, fy: -1, label: "Watching the big market screen"},
   sofa: {x: 0.78, y: 8.6, fx: 1, fy: 0, sit: true, label: "Taking a break on the sofa"},
   sofa2: {x: 0.78, y: 7.7, fx: 1, fy: 0, sit: true, label: "Taking a break on the sofa"},
   plant: {x: 16.4, y: 4.3, fx: 1, fy: 0, label: "Watering the plant"},
 };
 for (const [id, [x, y, fx, fy]] of Object.entries(MEET)) SPOTS["meet:" + id] = {x, y, fx, fy, sit: true, label: "At the meeting table"};
 const IDLE = ["coffee", "coffee", "coffee", "cooler", "window", "window2", "sofa", "sofa2", "plant"];
+
+// ---- the Learning Center (a library) and the Lounge, behind a low wall at y = FLOOR ------------------------
+const CAMPUS_ORDER = ["research", "news", "technical", "bull", "bear", "judge", "risk", "executor", "scorekeeper", "lab"];
+const LIB = {};
+CAMPUS_ORDER.forEach((id, i) => { LIB[id] = {x: 2.5 + (i % 5), y: i < 5 ? 14.85 : 17.85, fx: 0, fy: 1, sit: true, label: "Studying in the Learning Center"}; });
+SPOTS.lectern = {x: 1.05, y: 16.4, fx: 1, fy: 0, label: "Teaching at the Learning Center board"};
+const LOUNGE = {
+  sofaA: [10.5, 13.95, 0, 1, true], sofaB: [11.5, 13.95, 0, 1, true], sofaC: [12.5, 13.95, 0, 1, true],
+  bean1: [15.3, 15.0, 0, 1, true], bean2: [16.6, 15.0, 0, 1, true],
+  chess1: [14.15, 17.6, 1, 0, true], chess2: [15.85, 17.6, -1, 0, true],
+  pong1: [10.35, 19.0, 1, 0, false], pong2: [13.65, 19.0, -1, 0, false],
+  guitar: [17.05, 17.4, -1, 0, true], easel: [14.9, 20.45, 0, -1, false], arcade: [17.1, 20.45, 0, -1, false],
+};
+for (const [k, [x, y, fx, fy, sit]] of Object.entries(LOUNGE)) SPOTS["lounge:" + k] = {x, y, fx, fy, sit, label: "On a break in the lounge"};
+const LOUNGE_ACTS = [            // what an agent says it's doing on its break -> where it goes in the lounge
+  [/chess|board game|puzzle|sudoku|crossword/i, ["chess1", "chess2"]],
+  [/guitar|music|jazz|song|piano|melod|vinyl|playlist|chord/i, ["guitar"]],
+  [/video game|arcade|gaming|retro game|racing game/i, ["arcade"]],
+  [/ping|table tennis/i, ["pong1", "pong2"]],
+  [/paint|draw|sketch|doodl|\bart\b|watercolou?r/i, ["easel"]],
+];
+const LOUNGE_ANY = ["sofaA", "sofaB", "sofaC", "bean1", "bean2", "chess1", "guitar", "easel", "arcade", "pong1", "chess2", "pong2"];
 
 const LOOKS = {
   research: {skin: "#f1c7a3", hair: "#3b2a20", style: "bob", acc: "glasses"},
@@ -181,7 +203,7 @@ function desk(id, sim) {
     box(ctx, x, y, 0, 0.1, 1, 0.66, WOOD); box(ctx, x + w - 0.1, y, 0, 0.1, 1, 0.66, WOOD);
     box(ctx, x + 0.1, y + 0.86, 0.18, w - 0.2, 0.06, 0.48, shade(WOOD, -0.08));
     box(ctx, x, y, 0.66, w, 1, 0.07, id === "judge" ? "#8a5a3c" : TOP);
-    const a = sim.agents[id], on = a && a.atHome() && a.busyGlow();
+    const a = sim.agents[id], on = a && a.target === HOME[id] && a.arrived() && a.busyGlow();
     const mons = w > 2 ? [x + w / 2 - 1.0, x + w / 2 + 0.15] : [x + w / 2 - 0.42];
     for (const mx of mons) {
       box(ctx, mx + 0.37, y + 0.58, 0.73, 0.1, 0.1, 0.08, DARK);
@@ -260,13 +282,113 @@ function buildOffice(sim) {
       box(ctx, 0.52, 10.08 + b * 0.15, 0.2 + s * 0.58, 0.04, 0.11, 0.3 + ((b * 7 + s * 3) % 4) * 0.04, cols[(b + s * 2) % 6], null);
   });
   plant(0.25, 0.25, true); plant(4.0, 0.2); plant(17.3, 4.0, true); plant(17.3, 12.3); plant(10.6, 11.2);
+  buildRooms();
+}
+
+// Long things are added in 1-unit pieces so they sort correctly against the characters.
+function piecesX(x0, x1, y, d, draw, opts) {
+  for (let x = x0; x < x1 - 1e-6; x += 1) { const w = Math.min(1, x1 - x), first = x === x0, last = x + w >= x1 - 1e-6;
+    add(x, y, w, d, ctx => draw(ctx, x, w, first, last), opts); }
+}
+function piecesY(y0, y1, x, w, draw, opts) {
+  for (let y = y0; y < y1 - 1e-6; y += 1) { const d = Math.min(1, y1 - y); add(x, y, w, d, ctx => draw(ctx, y, d), opts); }
+}
+const BOOKS = ["#c0504d", "#4f81bd", "#9bbb59", "#f2c14e", "#8064a2", "#4bacc6", "#d9822b"];
+function buildRooms() {
+  const WALLC = "#e4dccb", wall = (ctx, x, w) => { box(ctx, x, FLOOR, 0, w, 0.22, 0.8, WALLC); box(ctx, x, FLOOR, 0.8, w, 0.22, 0.05, "#c9bfa9"); };
+  // the low wall between the trading floor and the rooms (doorways at x 6-8 and 13-15) and between the two rooms
+  piecesX(0, 6, FLOOR, 0.22, (c, x, w) => wall(c, x, w)); piecesX(8, 13, FLOOR, 0.22, (c, x, w) => wall(c, x, w));
+  piecesX(15, 18, FLOOR, 0.22, (c, x, w) => wall(c, x, w));
+  const wallY = (ctx, y, d) => { box(ctx, 9, y, 0, 0.22, d, 0.8, WALLC); box(ctx, 9, y, 0.8, 0.22, d, 0.05, "#c9bfa9"); };
+  piecesY(FLOOR + 0.22, 16, 9, 0.22, wallY); piecesY(18, D, 9, 0.22, wallY);
+
+  // --- Learning Center: shelves, two study tables (a seat for every agent), the board and a lectern
+  piecesX(0.6, 5.6, FLOOR + 0.25, 0.45, (ctx, x, w) => {
+    box(ctx, x, FLOOR + 0.25, 0, w, 0.45, 1.75, "#8b6a4a");
+    for (let s = 0; s < 3; s++) for (let b = 0; b < Math.floor(w / 0.12); b++)
+      box(ctx, x + 0.04 + b * 0.12, FLOOR + 0.62, 0.18 + s * 0.52, 0.09, 0.08, 0.3 + ((b * 5 + s * 3 + Math.round(x)) % 4) * 0.04, BOOKS[(b + s * 2 + Math.round(x)) % 7], null);
+  });
+  piecesY(18.3, 20.8, 0.1, 0.45, (ctx, y, d) => {
+    box(ctx, 0.1, y, 0, 0.45, d, 1.9, "#8b6a4a");
+    for (let s = 0; s < 3; s++) for (let b = 0; b < Math.floor(d / 0.13); b++)
+      box(ctx, 0.52, y + 0.05 + b * 0.13, 0.2 + s * 0.58, 0.04, 0.1, 0.3 + ((b * 7 + s * 3) % 4) * 0.04, BOOKS[(b + s * 2 + Math.round(y)) % 7], null);
+  });
+  for (const ty of [15.3, 18.3]) {
+    piecesX(2, 7, ty, 1, (ctx, x, w, first, last) => {
+      if (first) { box(ctx, x + 0.05, ty + 0.05, 0, 0.1, 0.1, 0.66, WOOD); box(ctx, x + 0.05, ty + 0.85, 0, 0.1, 0.1, 0.66, WOOD); }
+      if (last) { box(ctx, x + w - 0.15, ty + 0.05, 0, 0.1, 0.1, 0.66, WOOD); box(ctx, x + w - 0.15, ty + 0.85, 0, 0.1, 0.1, 0.66, WOOD); }
+      box(ctx, x, ty, 0.66, w, 1, 0.07, "#c79c6c");
+      box(ctx, x + 0.28, ty + 0.12, 0.73, 0.44, 0.32, 0.02, "#f7f3ea");                    // an open notebook at every seat
+      box(ctx, x + 0.49, ty + 0.12, 0.75, 0.02, 0.32, 0.01, "#bdb5a4", null);
+      if (Math.round(x) % 2) box(ctx, x + 0.7, ty + 0.55, 0.73, 0.18, 0.26, 0.14, BOOKS[Math.round(x + ty) % 7]);
+      else { box(ctx, x + 0.75, ty + 0.62, 0.73, 0.06, 0.06, 0.34, "#5a5f69"); box(ctx, x + 0.64, ty + 0.52, 1.02, 0.28, 0.24, 0.1, "#f2c14e"); }
+    });
+  }
+  for (const id of CAMPUS_ORDER) chair(LIB[id].x, LIB[id].y, 0, 1);
+  add(1.45, 16.85, 0.45, 0.45, ctx => { box(ctx, 1.55, 16.95, 0, 0.25, 0.25, 0.8, "#7a5a3a"); box(ctx, 1.45, 16.85, 0.8, 0.45, 0.45, 0.12, "#8b6a4a"); });
+  add(7.6, 20.1, 0.5, 0.5, ctx => {                    // globe
+    box(ctx, 7.75, 20.25, 0, 0.2, 0.2, 0.5, "#6b4f35");
+    const [gx, gy] = iso(7.85, 20.35, 0.78); circle(ctx, gx, gy, 9, "#4f81bd"); circle(ctx, gx - 3, gy - 2, 4, "#9bbb59"); circle(ctx, gx + 4, gy + 3, 2.5, "#9bbb59");
+  });
+  plant(8.3, FLOOR + 0.35); plant(0.25, 17.4);
+
+  // --- Lounge: sofa, coffee table, bean bags, chess, an armchair with a guitar, ping-pong, an easel, an arcade cabinet
+  piecesX(10, 13, FLOOR + 0.3, 1, (ctx, x, w, first, last) => {
+    box(ctx, x, FLOOR + 0.55, 0, w, 0.75, 0.36, "#c0654a"); box(ctx, x + 0.05, FLOOR + 0.6, 0.36, w - 0.1, 0.65, 0.1, "#d2775b");
+    if (first) box(ctx, x, FLOOR + 0.3, 0, 0.2, 1, 0.62, "#a95640");
+    if (last) box(ctx, x + w - 0.2, FLOOR + 0.3, 0, 0.2, 1, 0.62, "#a95640");
+  });
+  piecesX(10, 13, FLOOR + 0.3, 0.25, (ctx, x, w) => box(ctx, x, FLOOR + 0.3, 0, w, 0.25, 0.95, "#a95640"), {block: false});
+  add(10.6, 15.0, 1.8, 0.6, ctx => {
+    box(ctx, 10.6, 15.0, 0, 1.8, 0.6, 0.32, "#6b4f35"); box(ctx, 10.55, 14.95, 0.32, 1.9, 0.7, 0.05, "#8a6a4a");
+    box(ctx, 11.0, 15.15, 0.37, 0.14, 0.14, 0.14, "#f4f1ea"); box(ctx, 11.7, 15.2, 0.37, 0.4, 0.3, 0.04, "#e34948");
+  });
+  for (const [bx, by, col] of [[15.3, 15.0, "#6a9fd4"], [16.6, 15.0, "#e8a33d"]])
+    add(bx - 0.4, by - 0.35, 0.8, 0.7, ctx => { const [gx, gy] = iso(bx, by + 0.1, 0.12);
+      ellipse(ctx, gx, gy + 2, 22, 11, shade(col, -0.15)); ellipse(ctx, gx, gy - 3, 19, 10, col); ellipse(ctx, gx - 4, gy - 6, 8, 4, shade(col, 0.25)); },
+    {block: false, key: bx + by - 0.4});
+  add(14.65, 17.25, 0.7, 0.7, ctx => {
+    box(ctx, 14.95, 17.55, 0, 0.1, 0.1, 0.62, "#555"); box(ctx, 14.65, 17.25, 0.62, 0.7, 0.7, 0.05, "#eee6d6");
+    for (let i = 0; i < 4; i++) for (let k = 0; k < 4; k++) if ((i + k) % 2) flat(ctx, 14.7 + i * 0.15, 17.3 + k * 0.15, 0.15, 0.15, "#3a3d44", 0.675);
+  });
+  chair(LOUNGE.chess1[0], LOUNGE.chess1[1], 1, 0, false); chair(LOUNGE.chess2[0], LOUNGE.chess2[1], -1, 0, false);
+  add(16.75, 17.0, 0.75, 0.8, ctx => { box(ctx, 16.75, 17.0, 0, 0.75, 0.8, 0.38, "#4e7d5b"); box(ctx, 16.8, 17.05, 0.38, 0.65, 0.7, 0.1, "#5c9468"); });
+  add(17.35, 17.0, 0.2, 0.8, ctx => box(ctx, 17.35, 17.0, 0.38, 0.2, 0.8, 0.55, "#43704f"), {block: false, key: 17.45 + 17.4 + 0.05});
+  add(17.3, 18.1, 0.4, 0.4, ctx => {                   // guitar on a stand
+    const [gx, gy] = iso(17.5, 18.3, 0.05);
+    ctx.strokeStyle = "#3a2a1a"; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(gx, gy - 14); ctx.lineTo(gx + 2, gy - 38); ctx.stroke();
+    ellipse(ctx, gx - 1, gy - 6, 6, 8, "#b5652e"); ellipse(ctx, gx, gy - 15, 4.5, 5.5, "#c97a3c"); circle(ctx, gx - 0.5, gy - 9, 1.6, "#2b1d12");
+  }, {block: false});
+  piecesX(10.8, 13.2, 18.4, 1.2, (ctx, x, w, first, last) => {
+    if (first || last) { const lx = first ? x + 0.1 : x + w - 0.2; box(ctx, lx, 18.5, 0, 0.1, 0.1, 0.7, "#555"); box(ctx, lx, 19.4, 0, 0.1, 0.1, 0.7, "#555"); }
+    box(ctx, x, 18.4, 0.7, w, 1.2, 0.05, "#2f7d4f"); flat(ctx, x, 18.98, w, 0.04, "#f4f4f2", 0.751);
+    if (x <= 12 && x + w > 12) box(ctx, 11.97, 18.38, 0.75, 0.06, 1.24, 0.12, "#e9e9e9");
+  });
+  add(14.6, 19.6, 0.6, 0.3, ctx => {
+    box(ctx, 14.62, 19.7, 0, 0.05, 0.05, 1.45, "#7a5a3a"); box(ctx, 15.13, 19.7, 0, 0.05, 0.05, 1.45, "#7a5a3a");
+    box(ctx, 14.6, 19.75, 0.6, 0.6, 0.05, 0.62, "#fbf7ee");
+    for (const [dx, dz, w, h, c] of [[0.08, 0.95, 0.22, 0.18, "#4f81bd"], [0.32, 0.8, 0.18, 0.25, "#f2c14e"], [0.12, 0.68, 0.36, 0.08, "#9bbb59"]])
+      poly(ctx, [iso(14.6 + dx, 19.8, 0.6 + dz), iso(14.6 + dx + w, 19.8, 0.6 + dz), iso(14.6 + dx + w, 19.8, 0.6 + dz - h), iso(14.6 + dx, 19.8, 0.6 + dz - h)], c);
+  });
+  add(16.8, 19.4, 0.6, 0.6, ctx => {
+    box(ctx, 16.8, 19.4, 0, 0.6, 0.6, 1.65, "#2a2350");
+    poly(ctx, [iso(16.86, 20.0, 1.35), iso(17.34, 20.0, 1.35), iso(17.34, 20.0, 0.95), iso(16.86, 20.0, 0.95)], "#3fd0e0");
+    poly(ctx, [iso(16.8, 20.0, 1.65), iso(17.4, 20.0, 1.65), iso(17.4, 20.0, 1.45), iso(16.8, 20.0, 1.45)], "#e87ba4");
+    box(ctx, 16.85, 20.0, 0.8, 0.5, 0.15, 0.05, "#444");
+  });
+  piecesY(14.3, 15.9, 9.25, 0.45, (ctx, y, d) => {
+    box(ctx, 9.25, y, 0, 0.45, d, 1.0, "#8b6a4a");
+    for (let s = 0; s < 2; s++) for (let b = 0; b < Math.floor(d / 0.13); b++)
+      box(ctx, 9.62, y + 0.05 + b * 0.13, 0.12 + s * 0.45, 0.04, 0.1, 0.28 + ((b * 3 + s) % 3) * 0.04, BOOKS[(b + s * 3 + 2) % 7], null);
+  });
+  plant(17.3, FLOOR + 0.4, true); plant(9.5, 20.3);
 }
 
 // ---- characters ------------------------------------------------------------------------------------------
 class Agent {
   constructor(sim, meta) {
     this.sim = sim; this.id = meta.id; this.meta = meta; this.look = LOOKS[meta.id] || LOOKS.technical;
-    this.home = HOME[meta.id]; this.x = this.home.x; this.y = this.home.y;
+    this.desk = HOME[meta.id]; this.home = this.desk; this.homeKey = "desk"; this.x = this.home.x; this.y = this.home.y;
     this.path = []; this.target = this.home; this.sitting = true; this.front = true; this.flip = true;
     this.phase = 0; this.scene = null; this.bubble = null; this.lastWork = -1e9;
     this.idleAt = performance.now() + 15000 + Math.random() * 50000; this.blink = Math.random() * 4000;
@@ -290,8 +412,8 @@ class Agent {
   }
   activity() {
     if (this.scene && this.scene.label) return this.scene.label;
-    if (this.moving) return this.target === this.home ? "Walking back to the desk" : "On the way: " + (this.target.label || "").toLowerCase();
-    if (this.atHome()) return this.busyGlow() ? "Working at the desk" : "At the desk";
+    if (this.moving) return this.target === this.home && this.home === this.desk ? "Walking back to the desk" : "On the way: " + (this.target.label || "").toLowerCase();
+    if (this.atHome()) return this.home !== this.desk ? this.home.label : this.busyGlow() ? "Working at the desk" : "At the desk";
     return this.target.label || "Around the office";
   }
   draw(ctx, now, selected) {
@@ -405,7 +527,8 @@ function create(root, opts = {}) {
   const sim = {
     agents: {}, data: null, threads: {}, tasks: [], ptr: 0, clock: Date.now(), lastTs: 0, live: true, playing: true,
     speed: 300, pending: [], active: [], floaters: [], selected: null, zoom: 1, pan: [0, 0], names: true, hover: null,
-    boards: {brief: null, plan: null, scores: [], orders: [], totalR: 0, trades: 0}, consumed: new Set(), colors: {},
+    boards: {brief: null, plan: null, scores: [], orders: [], totalR: 0, trades: 0, memo: null, notes: []}, consumed: new Set(), colors: {},
+    screens: null, windows: [], breaks: [],
     color(id) { return this.colors[id] || "#888888"; },
   };
   buildOffice(sim);
@@ -422,6 +545,7 @@ function create(root, opts = {}) {
     sim.threads = {};
     for (const th of data.threads) if (th.kind === "debate") sim.threads[th.trade_id] = th;
     sim.start = Date.parse(data.start); sim.end = Date.parse(data.end);
+    campusPrep();
     const range = $(".sim-range"); range.min = sim.start; range.max = sim.end;
     drawTicks();
     if (newDay) {
@@ -460,6 +584,20 @@ function create(root, opts = {}) {
       return visit(t, "whiteboard", () => { sim.boards.plan = t; }, "Pinning the plan on the whiteboard", t.title);
     if (a === "scorekeeper" && t.title.startsWith("Graded"))
       return visit(t, "scoreboard", () => addScore(t), "Posting a result on the scoreboard", t.title);
+    if (t.kind === "teach") {
+      const memo = t.phase === "memo", sc = visit(t, "lectern", memo ? () => setMemo(t) : null,
+        memo ? "Writing the desk memo on the Learning Center board" : "Teaching the desk what they learned", t.title);
+      sc.lock = "lectern";
+      return sc;
+    }
+    if (t.kind === "study" && t.phase === "note")
+      return {agents: [a], label: "Writing up study notes", ts: t.ms, steps: [{home: [a], wait: true}, {fx: () => addNote(t)}, say(a, t.title, "", t.ms)],
+        onDrop: () => addNote(t)};
+    if (t.kind === "lounge") {
+      const b = sim.breaks.find(b => b.agent === a && t.ms >= b.s - 300000 && t.ms <= b.e + 1800000);
+      return {agents: [a], label: "In the lounge: " + (t.activity || "taking a break"), ts: t.ms,
+        steps: [{go: {[a]: "lounge:" + (b ? b.spot : "sofaA")}}, say(a, t.title.replace(/^.*? in the lounge, /, ""), "", t.ms), {idleWait: 4}, {home: [a]}]};
+    }
     if (a === "lab") return visit(t, null, null, "At the lab bench", t.title);
     if (a === "executor" && t.title.startsWith("Placed order")) addOrder(t);
     return {agents: [a], label: "Working at the desk", ts: t.ms, steps: [{home: [a], wait: true}, say(a, t.title, tone(t), t.ms)]};
@@ -490,6 +628,43 @@ function create(root, opts = {}) {
       {fx: () => addOrder({title: "Placed order " + th.title, ms: t.ms})});
     return {agents, label: `In the debate on ${th.title.split(" · ")[0]}`, ts: t.ms, steps, debate: true,
       onDrop: () => chatter("judge", `${th.title}: ${(th.verdict || "decided").toUpperCase()}`, "", t.ms)};
+  }
+  function setMemo(t) { sim.boards.memo = {text: t.detail.replace(/^Desk memo for [^:]+:\s*/, ""), at: t.ms, session: t.session || ""}; }
+  function addNote(t) {
+    if (sim.boards.notes.some(n => n.k === t.k)) return;
+    sim.boards.notes.unshift({k: t.k, agent: t.agent, title: t.title}); sim.boards.notes = sim.boards.notes.slice(0, 6);
+  }
+  // Where each agent belongs right now: its desk, its library seat (study hour / briefing) or the lounge (its break).
+  function campusPrep() {
+    const c = sim.data.campus || {}, taken = [];
+    sim.windows = (c.windows || []).map(w => ({...w, s: Date.parse(w.start), e: Date.parse(w.end)}));
+    sim.breaks = (c.lounge || []).map(b => ({...b, s: Date.parse(b.start), e: Date.parse(b.end)})).sort((p, q) => p.s - q.s).map(b => {
+      const t = sim.tasks.find(t => t.kind === "lounge" && t.agent === b.agent && t.ms >= b.s - 300000 && t.ms <= b.e + 1800000);
+      const act = (t && t.activity) || "", want = (LOUNGE_ACTS.find(([re]) => re.test(act)) || [null, []])[1];
+      const busy = new Set(taken.filter(x => x.s < b.e && x.e > b.s).map(x => x.spot));
+      const spot = [...want, ...LOUNGE_ANY].find(k => !busy.has(k)) || "sofaA";
+      taken.push({spot, s: b.s, e: b.e});
+      return {...b, spot, activity: act};
+    });
+    for (const a of Object.values(sim.agents)) a.homeKey = null;
+  }
+  function homeAt(a, t) {
+    const b = sim.breaks.find(b => b.agent === a.id && t >= b.s && t < b.e);
+    if (b) return [{...SPOTS["lounge:" + b.spot], label: b.activity ? "In the lounge: " + b.activity : "On a break in the lounge"}, "lounge:" + b.spot + b.s];
+    const w = sim.windows.find(w => t >= w.s && t < w.e);
+    if (w && LIB[a.id]) return [{...LIB[a.id], label: w.kind === "study" ? `Studying in the Learning Center (last hour of ${w.session})`
+      : `At the ${w.session} open briefing in the Learning Center`}, "lib:" + w.kind + w.s];
+    return [a.desk, "desk"];
+  }
+  function updateHomes(snap) {
+    for (const a of Object.values(sim.agents)) {
+      const [h, key] = homeAt(a, sim.clock);
+      if (key === a.homeKey) continue;
+      const wasHome = !a.scene && a.target === a.home;
+      a.home = h; a.homeKey = key;
+      if (snap) { if (!a.scene) { a.path = []; a.target = h; a.arrive(); } }
+      else if (wasHome) a.goTo(h);
+    }
   }
   function setBrief(t) {
     const th = sim.data.threads.find(x => x.kind === "brief" && x.ts === t.ts);
@@ -524,7 +699,8 @@ function create(root, opts = {}) {
   function startable() {
     const reserved = new Set();
     for (const sc of [...sim.pending]) {
-      const ok = sc.agents.every(id => sim.agents[id] && !reserved.has(id) && (!sim.agents[id].scene || sim.agents[id].scene.idle));
+      const ok = sc.agents.every(id => sim.agents[id] && !reserved.has(id) && (!sim.agents[id].scene || sim.agents[id].scene.idle))
+        && !(sc.lock && (reserved.has(sc.lock) || sim.active.some(s => s.lock === sc.lock)));
       if (ok) {
         for (const id of sc.agents) { const cur = sim.agents[id].scene; if (cur) endScene(cur); }
         sim.pending.splice(sim.pending.indexOf(sc), 1); sc.i = 0; sc.t = 0; sc.begun = false;
@@ -532,6 +708,7 @@ function create(root, opts = {}) {
         sim.active.push(sc);
       }
       sc.agents.forEach(id => reserved.add(id));
+      if (sc.lock) reserved.add(sc.lock);
     }
   }
   function endScene(sc) {
@@ -567,7 +744,7 @@ function create(root, opts = {}) {
   }
   function idle(now) {
     for (const a of Object.values(sim.agents)) {
-      if (a.scene || now < a.idleAt || sim.pending.some(s => s.agents.includes(a.id))) continue;
+      if (a.scene || now < a.idleAt || a.homeKey !== "desk" || sim.pending.some(s => s.agents.includes(a.id))) continue;
       a.idleAt = now + 35000 + Math.random() * 70000;
       const taken = new Set(Object.values(sim.agents).map(b => b.target));
       const options = IDLE.filter(s => !taken.has(SPOTS[s]));
@@ -603,6 +780,17 @@ function create(root, opts = {}) {
     el.querySelector(".sim-count").textContent = `${mine.length} task${mine.length === 1 ? "" : "s"} so far ${sim.live ? "today" : "this day"}`;
     el.querySelector("ul").innerHTML = mine.slice(-4).reverse().map(t => `<li><span>${fmtTime(t.ms)}</span> </li>`).join("");
     [...el.querySelectorAll("li")].forEach((li, i) => li.append(mine.slice(-4).reverse()[i].title));
+    const c = sim.data.campus || {}, p = (c.personas || {})[a.id], note = [...(c.notes || [])].reverse().find(n => n.agent === a.id);
+    if (p) {
+      const d = document.createElement("div"); d.className = "sim-persona";
+      d.textContent = `Personality: ${p.traits}. Into ${(p.interests || []).join(", ") || "still finding out"}. Mood: ${p.mood || "calm"}.`;
+      el.append(d);
+    }
+    if (note) {
+      const d = document.createElement("div"); d.className = "sim-persona";
+      d.textContent = `Latest study note: ${note.topic}. ${note.apply || ""}`;
+      el.append(d);
+    }
     updateDoing();
   }
   function updateDoing() {
@@ -642,9 +830,13 @@ function create(root, opts = {}) {
   function seek(ms, keepLive = false) {
     for (const sc of [...sim.active]) endScene(sc);
     sim.pending = []; sim.floaters = []; sim.consumed = new Set();
-    sim.boards = {brief: null, plan: null, scores: [], orders: [], totalR: 0, trades: 0};
+    sim.boards = {brief: null, plan: null, scores: [], orders: [], totalR: 0, trades: 0, memo: null, notes: []};
     for (const a of Object.values(sim.agents)) { a.path = []; a.target = a.home; a.arrive(); a.bubble = null; a.scene = null; }
     sim.clock = clamp(ms, sim.start ?? ms, sim.end ?? ms); sim.lastTs = sim.clock;
+    for (const a of Object.values(sim.agents)) a.homeKey = null;
+    updateHomes(true);
+    const m = sim.data && sim.data.campus && sim.data.campus.memo;
+    if (m && Date.parse(m.at) <= sim.clock) sim.boards.memo = {text: m.text, at: Date.parse(m.at), session: m.session};
     // catch the boards up to this moment
     for (const t of sim.tasks) {
       if (t.ms > sim.clock) break;
@@ -655,6 +847,8 @@ function create(root, opts = {}) {
         sim.boards.scores.unshift({text: t.title.replace(/^Graded /, "").replace(/:.*$/, ""), r, virtual});
         if (!virtual) sim.boards.totalR += r;
       } else if (t.agent === "executor" && t.title.startsWith("Placed order")) addOrder(t);
+      else if (t.kind === "teach" && t.phase === "memo") setMemo(t);
+      else if (t.kind === "study" && t.phase === "note") addNote(t);
       if (t.trade_id != null && sim.threads[t.trade_id] && t.agent === "executor") sim.consumed.add(t.trade_id);
     }
     for (const id of Object.keys(sim.threads)) {   // debates already over by this moment don't replay
@@ -678,18 +872,23 @@ function create(root, opts = {}) {
     }
     return best;
   }
+  function onScreens(e) {                // the market screens on the back wall (x 0.8-7.5, height 0.55-3.05)
+    const [px, py] = toScene(e), wx = px / (TW / 2), wz = (wx * TH / 2 - py) / ZH;
+    return wx >= 0.8 && wx <= 7.5 && wz >= 0.55 && wz <= 3.05;
+  }
   canvas.addEventListener("pointerdown", e => { drag = {x: e.clientX, y: e.clientY, pan: [...sim.pan], moved: false}; });
   canvas.addEventListener("pointermove", e => {
     if (drag && sim.zoom > 1) {
       const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
       if (Math.abs(dx) + Math.abs(dy) > 4) { drag.moved = true; sim.pan = [drag.pan[0] + dx / view.s, drag.pan[1] + dy / view.s]; sim.follow = false; }
     }
-    sim.hover = hit(e); canvas.style.cursor = sim.hover ? "pointer" : sim.zoom > 1 ? "grab" : "default";
+    sim.hover = hit(e); canvas.style.cursor = sim.hover || (onScreens(e) && opts.onScreens) ? "pointer" : sim.zoom > 1 ? "grab" : "default";
   });
   canvas.addEventListener("pointerup", e => {
     if (drag && !drag.moved) {
       const id = hit(e);
       if (id) { sim.follow = true; opts.onSelect && opts.onSelect(id); }
+      else if (onScreens(e) && opts.onScreens) opts.onScreens();
       else if (sim.selected) opts.onSelect && opts.onSelect(sim.selected);   // click on the floor lets go
     }
     drag = null;
@@ -724,8 +923,11 @@ function create(root, opts = {}) {
     box(ctx, -0.22, -0.22, 0, 0.22, D + 0.22, WALL, "#e2dac8");
     box(ctx, 0, -0.22, 0, W, 0.22, WALL, "#efe9dc");
     box(ctx, 0, 0, 0, W, 0.04, 0.14, "#cfc6b3", null); box(ctx, 0, 0, 0, 0.04, D, 0.14, "#c9c0ad", null);
-    onBackWall(ctx, 1.2, 3.6, 0.9, 2.6, (w, h) => windowPane(w, h, hour, 1));
-    onBackWall(ctx, 4.6, 7.0, 0.9, 2.6, (w, h) => windowPane(w, h, hour, 4));
+    // the market screens: the big one follows the market the desk is on, the three small ones are this week's majors
+    onBackWall(ctx, 0.8, 4.55, 0.55, 3.05, (w, h) => drawScreen(w, h, sim.screens && sim.screens.now, true));
+    [[2.3, 3.05], [1.43, 2.18], [0.55, 1.3]].forEach(([z0, z1], i) =>
+      onBackWall(ctx, 4.75, 7.5, z0, z1, (w, h) => drawScreen(w, h, sim.screens && sim.screens.majors[i], false)));
+    onLeftWall(ctx, 13.9, 18.3, 0.95, 2.75, (w, h) => drawLibraryBoard(w, h));
     onLeftWall(ctx, 7.1, 9.6, 1.0, 2.55, (w, h) => windowPane(w, h, hour, 7));
     const name = (sim.agents.judge?.meta.name || "TIIM").toUpperCase();
     onBackWall(ctx, 9.6, 13.4, 2.62, 3.05, (w, h) => {
@@ -778,16 +980,94 @@ function create(root, opts = {}) {
       hand((d.getHours() % 12 + d.getMinutes() / 60) / 12 * Math.PI * 2, r * 0.5, 1.6); hand(d.getMinutes() / 60 * Math.PI * 2, r * 0.8, 1);
     });
   }
+  function drawScreen(w, h, scr, big) {
+    rrect(ctx, -2.5, -2.5, w + 5, h + 5, 2, "#15171b"); ctx.fillStyle = "#0b1620"; ctx.fillRect(0, 0, w, h);
+    const v = scr && scr.view, hd = big ? 12 : 8;
+    ctx.font = `700 ${big ? 7.5 : 6}px system-ui`;
+    if (!v || !v.close || !v.close.length) { ctx.fillStyle = "#5f7387"; ctx.fillText(sim.screens ? "No chart yet" : "Loading…", 4, hd); return; }
+    const n = big ? 72 : 46, k = Math.max(0, v.close.length - n), ch = h - hd - 3;
+    const o = v.open.slice(k), hi = v.high.slice(k), lo = v.low.slice(k), c = v.close.slice(k), times = v.t.slice(k);
+    const ok = a => a.filter(x => x != null);
+    let mn = Math.min(...ok(lo)), mx = Math.max(...ok(hi));
+    const pad = (mx - mn) * 0.08 || 1; mn -= pad; mx += pad;
+    const Y = p => hd + 1 + (mx - p) / (mx - mn) * ch, bw = (w - 4) / c.length, X = i => 2 + i * bw + bw / 2;
+    for (const z of v.zones || []) {
+      if (z.bottom > mx || z.top < mn) continue;
+      const y0 = Y(Math.min(z.top, mx)), y1 = Y(Math.max(z.bottom, mn));
+      ctx.fillStyle = z.kind === "demand" ? "rgba(57,135,229,.25)" : "rgba(235,104,52,.25)"; ctx.fillRect(2, y0, w - 4, Math.max(1, y1 - y0));
+    }
+    for (let i = 0; i < c.length; i++) {
+      if (c[i] == null || o[i] == null) continue;
+      const up = c[i] >= o[i]; ctx.strokeStyle = ctx.fillStyle = up ? "#22c08a" : "#ef5a5a"; ctx.lineWidth = 0.5;
+      ctx.beginPath(); ctx.moveTo(X(i), Y(hi[i])); ctx.lineTo(X(i), Y(lo[i])); ctx.stroke();
+      const y0 = Y(Math.max(o[i], c[i])); ctx.fillRect(X(i) - bw * 0.33, y0, Math.max(0.5, bw * 0.66), Math.max(0.5, Y(Math.min(o[i], c[i])) - y0));
+    }
+    for (const [ser, col] of [[(v.ema50 || []).slice(k), "#5aa2f0"], [(v.ema200 || []).slice(k), "#a99cf5"]]) {
+      ctx.strokeStyle = col; ctx.lineWidth = big ? 0.9 : 0.7; ctx.beginPath(); let on = false;
+      ser.forEach((p, i) => { if (p == null) return; on ? ctx.lineTo(X(i), Y(p)) : ctx.moveTo(X(i), Y(p)); on = true; }); ctx.stroke();
+    }
+    if (big) {
+      const at = new Map(times.map((t, i) => [t, i]));
+      ctx.font = "700 4.5px system-ui"; ctx.textAlign = "center";
+      for (const s of v.swings || []) {
+        const i = at.get(s.t); if (i == null || !s.label) continue;
+        ctx.fillStyle = s.kind === "high" ? "#ffb4a0" : "#a8e6c4"; ctx.fillText(s.label, X(i), Y(s.price) + (s.kind === "high" ? -2 : 5));
+      }
+      ctx.textAlign = "left";
+      for (const t of (scr.trades || []).slice(0, 2)) for (const [p, col] of [[t.entry, "#ffffff"], [t.stop, "#ef5a5a"], [t.take_profit, "#22c08a"]]) {
+        if (p == null || p < mn || p > mx) continue;
+        ctx.strokeStyle = col; ctx.setLineDash([2, 1.5]); ctx.lineWidth = 0.6; ctx.beginPath(); ctx.moveTo(2, Y(p)); ctx.lineTo(w - 2, Y(p)); ctx.stroke(); ctx.setLineDash([]);
+      }
+    }
+    const r = v.read || {}, bias = (v.htf && v.htf.bias) || r.bias || "", last = ok(c).slice(-1)[0];
+    ctx.fillStyle = "rgba(11,22,32,.75)"; ctx.fillRect(0, 0, w, hd + 1);
+    ctx.font = `700 ${big ? 7.5 : 6}px system-ui`; ctx.fillStyle = "#e6f1fb";
+    let x = 3;
+    if (big) { circle(ctx, 6, hd / 2 + 0.5, 2.2, Math.floor(performance.now() / 700) % 2 ? "#ff5a5a" : "#a33"); x = 11; }
+    ctx.fillText(scr.symbol, x, hd - 2.5); x += ctx.measureText(scr.symbol).width + 4;
+    ctx.font = `${big ? 6.5 : 5.2}px system-ui`; ctx.fillStyle = "#9fb3c8";
+    if (last != null) { const t = last >= 100 ? last.toFixed(1) : last.toFixed(last >= 10 ? 2 : 4); ctx.fillText(t, x, hd - 2.5); x += ctx.measureText(t).width + 4; }
+    const bc = /bull|up|long/i.test(bias) ? "#22c08a" : /bear|down|short/i.test(bias) ? "#ef5a5a" : "#9fb3c8";
+    ctx.fillStyle = bc; ctx.textAlign = "right"; ctx.fillText(String(bias || r.trend || "").toUpperCase(), w - 3, hd - 2.5); ctx.textAlign = "left";
+    if (big && scr.why) { ctx.font = "5px system-ui"; ctx.fillStyle = "#7f96ad"; ctx.fillText(short(scr.why, 60), 3, h - 2.5); }
+  }
+  function drawLibraryBoard(w, h) {
+    rrect(ctx, -3, -3, w + 6, h + 6, 2, "#7a5a3a"); ctx.fillStyle = "#2d4a3e"; ctx.fillRect(0, 0, w, h);
+    ctx.fillStyle = "#f3f0e6"; ctx.font = "700 8px system-ui"; ctx.fillText("LEARNING CENTER", 5, 10);
+    const nx = sim.windows.find(x => x.e > sim.clock);
+    if (nx) {
+      ctx.font = "6px system-ui"; ctx.fillStyle = "#cfe0d6"; ctx.textAlign = "right";
+      ctx.fillText(nx.s <= sim.clock ? `${nx.session} ${nx.kind} now` : `next: ${nx.session} ${nx.kind} ${fmtTime(nx.s)}`, w - 5, 10); ctx.textAlign = "left";
+    }
+    ctx.font = "6.5px system-ui";
+    let y = 20;
+    const m = sim.boards.memo;
+    if (m) {
+      ctx.fillStyle = "#ffe9a8"; ctx.fillText(`Desk memo${m.session ? " · " + m.session : ""}`, 5, y); y += 8;
+      ctx.fillStyle = "#e9efe9"; wrap(ctx, m.text, w - 10, 3).forEach(l => { ctx.fillText(l, 5, y); y += 7.5; });
+    }
+    for (const n of sim.boards.notes.slice(0, m ? 1 : 4)) { if (y > h - 3) break; ctx.fillStyle = "#cfe0d6"; ctx.fillText(short(n.title, 44), 5, y); y += 7.5; }
+    if (!m && !sim.boards.notes.length) { ctx.fillStyle = "#cfe0d6"; ctx.fillText("Notes appear after each session's study hour.", 5, y); }
+  }
+  function roomLabel(x, y, text) {
+    const [px, py] = iso(x, y); ctx.font = "700 10px system-ui"; const w = ctx.measureText(text).width + 14;
+    rrect(ctx, px - w / 2, py - 8, w, 16, 8, "rgba(255,255,255,.8)");
+    ctx.fillStyle = "#3a3a3a"; ctx.textAlign = "center"; ctx.fillText(text, px, py + 3.5); ctx.textAlign = "left";
+  }
   function drawFloor() {
     box(ctx, 0, 0, -0.32, W, D, 0.32, "#a88259", null);
     for (let i = 0; i < W; i++) for (let j = 0; j < D; j++) {
-      flat(ctx, i, j, 1, 1, (i + j) % 2 ? "#cfae84" : "#caa87d", 0);
+      const odd = (i + j) % 2;
+      flat(ctx, i, j, 1, 1, j < FLOOR ? (odd ? "#cfae84" : "#caa87d") : i < 9 ? (odd ? "#b99872" : "#b4936c") : (odd ? "#d9d0c2" : "#d3cabb"), 0);
       const a = iso(i, j + 0.5), b = iso(i + 1, j + 0.5);
       ctx.strokeStyle = "rgba(120,85,50,.12)"; ctx.lineWidth = 0.6; ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.stroke();
     }
     flat(ctx, 7.5, 1.4, 4.4, 3.0, "#7e6a9e"); flat(ctx, 7.75, 1.65, 3.9, 2.5, "#8d79ad");
     flat(ctx, 10.8, 4.8, 5.6, 4.5, "#5d8a80"); flat(ctx, 11.05, 5.05, 5.1, 4.0, "#6a988d");
     flat(ctx, 1.15, 7.2, 2.4, 2.4, "#c78b5c");
+    flat(ctx, 1.7, 14.3, 5.9, 5.4, "#5f7896"); flat(ctx, 1.95, 14.55, 5.4, 4.9, "#6c86a6");
+    flat(ctx, 10.1, 14.65, 2.8, 1.35, "#c9784e"); flat(ctx, 13.9, 16.9, 2.9, 1.5, "#8064a2");
+    roomLabel(4.8, 20.45, "LEARNING CENTER"); roomLabel(12, 20.45, "LOUNGE");
   }
   function drawBubble(a, now) {
     const b = a.bubble;
@@ -833,6 +1113,7 @@ function create(root, opts = {}) {
     const running = sim.live || sim.playing;
     while (sim.ptr < sim.tasks.length && sim.tasks[sim.ptr].ms <= sim.clock) { const t = sim.tasks[sim.ptr++]; sim.lastTs = t.ms; enqueue(t); }
     if (running) {
+      updateHomes(false);
       startable();
       for (const sc of [...sim.active]) runScene(sc, dt);
       idle(now);
@@ -861,7 +1142,8 @@ function create(root, opts = {}) {
       ctx.fillStyle = `rgba(12,18,48,${dark})`;
       poly(ctx, [iso(0, D, -0.32), iso(0, D, WALL), iso(0, -0.22, WALL), iso(W, -0.22, WALL), iso(W, -0.22, 0), iso(W, D, -0.32)], `rgba(12,18,48,${dark})`);
       ctx.save(); ctx.globalCompositeOperation = "lighter";
-      const lamps = Object.keys(DESKS).map(id => [DESKS[id].x + (DESKS[id].w || 2) / 2, DESKS[id].y + 0.4]).concat([[13.5, 7], [16, 10.4], [1.4, 8.4]]);
+      const lamps = Object.keys(DESKS).map(id => [DESKS[id].x + (DESKS[id].w || 2) / 2, DESKS[id].y + 0.4])
+        .concat([[13.5, 7], [16, 10.4], [1.4, 8.4], [3.5, 15.8], [5.5, 18.8], [11.5, 15.3], [15, 17.6], [2.7, 1.5]]);
       for (const [lx, ly] of lamps) {
         const [gx, gy] = iso(lx, ly, 0.9), g = ctx.createRadialGradient(gx, gy, 2, gx, gy, 60);
         g.addColorStop(0, `rgba(255,200,120,${dark * 0.55})`); g.addColorStop(1, "rgba(255,200,120,0)");
@@ -889,6 +1171,7 @@ function create(root, opts = {}) {
   return {
     setData,
     select(id) { sim.selected = id; if (id) sim.follow = true; renderWho(); },
+    setScreens(s) { sim.screens = s; },
     refreshColors() { if (sim.data) for (const a of sim.data.agents) sim.colors[a.id] = css("--" + a.color) || "#888888"; },
     _sim: sim,
   };

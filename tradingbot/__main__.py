@@ -169,7 +169,19 @@ def cmd_run(args) -> None:
             desk = Desk(s, journal, llm, news=news)
             logging.info("Trading desk on (%s): research=%s advocates=%s judge=%s, up to %d Claude calls a day",
                          llm.name, s.desk.model_research, s.desk.model_advocate, s.desk.model_judge, s.desk.daily_calls)
-    agent = Agent(s, broker, journal, news=news, earnings=earnings, desk=desk)
+    campus = None
+    if s.campus.enabled:
+        from .campus import Campus
+        from .llm import make_llm
+
+        campus_llm = make_llm()
+        if campus_llm is None:
+            logging.warning("Learning Center is off: no Claude access")
+        else:
+            campus = Campus(s, journal, campus_llm)
+            logging.info("Learning Center + Lounge on (%s): study=%s memo=%s, up to %d Claude calls a day, reading %d sites",
+                         campus_llm.name, s.campus.model_study, s.campus.model_memo, s.campus.daily_calls, len(s.campus.domains))
+    agent = Agent(s, broker, journal, news=news, earnings=earnings, desk=desk, campus=campus)
     logging.info("Strategy library: %s", ", ".join(st.name for st in agent.core))
     banner = "LIVE ACCOUNT - REAL MONEY" if s.is_live else "demo account"
     logging.info("%s started on %s | symbols=%s tf=%s risk=%.1f%% target=%.0fR",
