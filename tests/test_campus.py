@@ -239,3 +239,17 @@ def test_learning_center_rules_are_backtested_first_by_the_lab():
                     "stop_atr": 1.5, "target_r": 1.0, "max_bars": 12, "why": "x"})
     rep = run_lab({"US30": synthetic(2000, 100, seed=1)}, cfg, {}, seed=1, queued=[{"genome": g.to_json()}, {"genome": "junk"}])
     assert [r["gid"] for r in rep["learning_center"]] == [g.gid]
+
+
+def test_big_screens_show_one_index_one_commodity_one_crypto(tmp_path):
+    from tradingbot.journal import Journal
+    from tradingbot.office import screens
+
+    j = Journal(tmp_path / "s.db", mode="demo")
+    for sym in ("ORCL", "TMUS", "BTCEUR", "US500", "XAUUSD", "BTCUSD", "EURUSD"):
+        j.set(f"view:demo:{sym}", {"symbol": sym})
+    # This week's plan likes stocks best; the screens still follow the desk's focus.
+    j.set("plan:demo", {"markets": {s: {"score": sc} for s, sc in
+                                    (("ORCL", 9), ("TMUS", 8), ("BTCEUR", 7), ("US500", 3), ("XAUUSD", 2), ("BTCUSD", 1))}})
+    got = [m["symbol"] for m in screens(j, "demo")["majors"]]
+    assert got == ["US500", "XAUUSD", "BTCEUR"] or got == ["US500", "XAUUSD", "BTCUSD"]
