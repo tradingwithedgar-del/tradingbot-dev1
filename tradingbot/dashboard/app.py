@@ -236,7 +236,7 @@ def create_app(db_path: str | Path | None = None) -> FastAPI:
             else:
                 kind = "library"
                 stage = ("disabled" if n in off else "approved for live" if n in settings.live_approved_strategies
-                         else "demo only")
+                         else "trades the account once proven")
                 desc = meta.description if meta else None
             out.append({
                 "name": n,

@@ -235,12 +235,14 @@ setTheme(localStorage.getItem("tiim-theme"));
 $("theme").onclick = () => { setTheme(document.documentElement.dataset.theme === "dark" ? "light" :
   document.documentElement.dataset.theme === "light" ? "dark" : (matchMedia("(prefers-color-scheme: dark)").matches ? "light" : "dark")); sim && sim.refreshColors(); renderScreens(true); };
 
+const MODE_NAMES = {demo: 'Trading account', live: 'Live account', backtest: 'Backtest'};
+const modeName = m => MODE_NAMES[m] || m;
 async function init() {
   sim = OfficeSim.create($("sim"), {onSelect: id => select(id),
     onScreens: () => $("screensCard").scrollIntoView({behavior: "smooth", block: "start"})});
   const modes = await fetch("/api/modes").then(r => r.json()).catch(() => []);
   const list = modes.length ? modes : ["demo"];
-  $("mode").innerHTML = list.map(m => `<option>${esc(m)}</option>`).join("");
+  $("mode").innerHTML = list.map(m => `<option value="${esc(m)}">${esc(modeName(m))}</option>`).join("");
   const params = new URLSearchParams(location.search);
   if (params.get("mode") && list.includes(params.get("mode"))) $("mode").value = params.get("mode");
   $("day").value = params.get("day") || localDate();
